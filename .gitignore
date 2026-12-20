@@ -1,34 +1,27 @@
+# OS
 .DS_Store
-.venv/
-__pycache__/
-.test-temp/
-*.json
-!desktop/*.json
-!desktop-go/*.json
-desktop-go/frontend/wailsjs/
-!desktop/src-tauri/*.json
-!desktop/src-tauri/capabilities/*.json
-*.assets/
+Thumbs.db
+
+# Go / Wails build artifacts
+build/
+bin/
+*.exe
+*.dll
+*.so
+*.dylib
+*.test
+coverage.out
+
+# Generated Wails frontend bindings
+frontend/wailsjs/
+
+# Local runtime & private user data (never commit)
 *.sqlite3*
 *.db
+*.assets/
+*.gradedesk
 *.log
 .env*
-build/
-dist/
-!desktop-go/frontend/dist/
-!desktop-go/frontend/dist/**
-desktop/dist/
-desktop/node_modules/
-desktop/src-tauri/target/
-desktop/src-tauri/resources/
-*.app/
-*.dmg
-*.icns
-!desktop/src-tauri/icons/*.icns
 *.zip
 *.pdf
 *.xlsx
-!assets/roster-template.xlsx
-
-*.spec
-!subjects/*.gradedesk-subject.json
