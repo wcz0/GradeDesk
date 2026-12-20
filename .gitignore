@@ -4,6 +4,8 @@ __pycache__/
 .test-temp/
 *.json
 !desktop/*.json
+!desktop-go/*.json
+desktop-go/frontend/wailsjs/
 !desktop/src-tauri/*.json
 !desktop/src-tauri/capabilities/*.json
 *.assets/
