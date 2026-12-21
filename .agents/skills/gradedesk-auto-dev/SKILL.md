@@ -26,15 +26,15 @@ if (($now.DayOfWeek -notin 'Saturday','Sunday') -and (($h -ge 9 -and $h -lt 12) 
 
 ## 并发模式与闸门（关键）
 
-- **同一工作目录强烈建议 `MAX_CONCURRENT = 1`**。多路共享同一目录会互相触发 `git status` 不干净、`CHANGELOG.md` 冲突以及 `wails build -clean` 互相删除 `build/bin/GradeDesk-go.exe`。
-- 若确需 `MAX_CONCURRENT > 1`，每路必须使用独立 **`git worktree`**，并只在主工作区串行合并与发布构建。
+- **`MAX_CONCURRENT = 3`**（同时最多 3 路开发线程、最多 3 张卡处于 `In Progress`，每轮每路只认领 1 张卡）。
+- 多路并发时，每路必须使用独立 **`git worktree`**（例如 `D:/wcz0/projects/gradedesk-wt-<token>` 独立分支）完成开发与验证，再串行合并回主工作区 `main` 并执行发布构建，避免互相触发 `git status` 不干净、`CHANGELOG.md` 冲突以及 `wails build -clean` 互相删除 `build/bin/GradeDesk-go.exe`。
 - **Windows PowerShell 5.1 禁忌**：`rm` 是 `Remove-Item` 别名，**没有 `-r` 参数**。清理/归还名额统一使用 `.NET` `[System.IO.Directory]::Delete($p, $true)`。
 
 抢占与清理模板（PowerShell）：
 
 ```powershell
 $root = 'D:/wcz0/projects/gradedesk/.git/gradedesk-auto-dev-gate'
-$max  = 1
+$max  = 3
 try {
   New-Item -ItemType Directory -Path $root -Force -ErrorAction Stop | Out-Null
   # 清理超过 180 分钟的僵死名额
@@ -93,7 +93,7 @@ node $CLI comments <seq> --project=$P
 ## 单轮流程
 
 1. **检查闸门与工作区**：拿到 `GATE_OK` 后运行 `git status --short --branch`（必须干净）。工作区不干净时不要覆盖/清理用户改动，直接归还名额并结束。
-2. **检查 `In Progress` 数量**：拉取 `--state="In Progress" --all`；若已有数量 `>= MAX_CONCURRENT`，本轮直接归还名额并回复 `AT_LIMIT` 结束。不要重做已有 `In Progress` 卡片（除非其评论明确要求继续/接管）。
+2. **检查 `In Progress` 数量**：拉取 `--state="In Progress" --all`；若已有数量 `>= 3`（`MAX_CONCURRENT`），本轮直接归还名额并回复 `AT_LIMIT` 结束。不要重做已有 `In Progress` 卡片（除非其评论明确要求继续/接管）。
 3. **选卡与原子认领**：拉取 `--state=Todo --all`，按 `urgent > high > medium > low`、同优先级编号小优先选 1 张；无 Todo 卡则回复 `NO_TASK` 结束。
    - 执行 `state <seq> "In Progress"` 并写评论 `[CLAIM] token=<token> 开始处理：...`；
    - **立即复核** `comments <seq>`：若存在更早的其他 `token` 认领，立即放弃并换下一张卡。
