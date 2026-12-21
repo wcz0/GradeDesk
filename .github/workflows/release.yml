@@ -49,8 +49,8 @@ jobs:
           $tag = "${{ inputs.tag || github.ref_name }}"
           $ver = $tag -replace '^v', ''
           New-Item -ItemType Directory -Force dist-release | Out-Null
-          $name = "GradeDesk-$ver-Windows-x64.exe"
-          Copy-Item "build/bin/GradeDesk.exe" "dist-release/$name"
+          $name = "GradeDesk-go-$ver-Windows-x64.exe"
+          Copy-Item "build/bin/GradeDesk-go.exe" "dist-release/$name"
           echo "name=$name" >> $env:GITHUB_OUTPUT
           echo "path=dist-release/$name" >> $env:GITHUB_OUTPUT
       - name: Upload unsigned Windows artifact (for SignPath or release)
@@ -125,7 +125,7 @@ jobs:
           VER="${TAG#v}"
           mkdir -p dist-release
           cd build/bin
-          zip -r "../../dist-release/GradeDesk-${VER}-macOS-${{ matrix.arch }}.zip" GradeDesk.app
+          zip -r "../../dist-release/GradeDesk-go-${VER}-macOS-${{ matrix.arch }}.zip" GradeDesk-go.app
       - uses: actions/upload-artifact@v4
         with:
           name: macos-${{ matrix.arch }}
@@ -160,7 +160,7 @@ jobs:
           TAG="${{ inputs.tag || github.ref_name }}"
           VER="${TAG#v}"
           mkdir -p dist-release
-          cp build/bin/GradeDesk "dist-release/GradeDesk-${VER}-Linux-amd64"
+          cp build/bin/GradeDesk-go "dist-release/GradeDesk-go-${VER}-Linux-amd64"
       - uses: actions/upload-artifact@v4
         with:
           name: linux-amd64
@@ -196,7 +196,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.tag || github.ref_name }}
-          name: 纸羽 GradeDesk ${{ inputs.tag || github.ref_name }}
+          name: 纸羽 GradeDesk-go ${{ inputs.tag || github.ref_name }}
           generate_release_notes: true
           draft: false
           prerelease: ${{ contains(inputs.tag || github.ref_name, '-') }}

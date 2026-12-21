@@ -1,7 +1,7 @@
 {
   "$schema": "https://wails.io/schemas/config.v2.json",
-  "name": "GradeDesk",
-  "outputfilename": "GradeDesk",
+  "name": "GradeDesk-go",
+  "outputfilename": "GradeDesk-go",
   "frontend:dir": "frontend",
   "frontend:dist": "frontend/dist",
   "frontend:install": "pnpm install",
@@ -13,8 +13,8 @@
     "email": ""
   },
   "info": {
-    "productName": "纸羽 GradeDesk",
-    "productVersion": "3.0.0-alpha.7-go.9",
+    "productName": "纸羽 GradeDesk-go",
+    "productVersion": "0.1.0",
     "comments": "Go + Wails 跨平台重构版（基于 edyeen/GradeDesk cd4caeb）"
   }
 }

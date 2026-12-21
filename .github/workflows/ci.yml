@@ -60,6 +60,6 @@ jobs:
         run: |
           $files = Get-ChildItem -File build/bin
           $files | Format-Table Name, Length
-          if ($files.Count -ne 1 -or $files[0].Name -ne 'GradeDesk.exe') {
-            throw "Expected only build/bin/GradeDesk.exe, got: $($files.Name -join ', ')"
+          if ($files.Count -ne 1 -or $files[0].Name -ne 'GradeDesk-go.exe') {
+            throw "Expected only build/bin/GradeDesk-go.exe, got: $($files.Name -join ', ')"
           }

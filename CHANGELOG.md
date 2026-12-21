@@ -2,7 +2,11 @@
 
 以下记录 `feat/go-wails-rewrite` 分支的 Go + Wails 重构进展。原版历史版本（`v2.0` / `v3.0.0-alpha.7`）见 `main` 分支。
 
-## 3.0.0-alpha.7-go.9（未发布）
+## 0.1.0（未发布）
+
+- 打包应用名统一调整为 `GradeDesk-go`（Windows：`GradeDesk-go.exe`，macOS：`GradeDesk-go.app`，Linux：`GradeDesk-go`），版本号重置为 `0.1.0`，并同步更新 `ci.yml` 与 `release.yml` 发布产物命名。
+
+## 3.0.0-alpha.7-go.9
 
 - 新增自动发布工作流 `.github/workflows/release.yml`：推送 `v*` 标签或手动触发即可自动构建 Windows / macOS（arm64 & amd64）/ Linux 安装包、生成 `SHA256SUMS.txt` 并发布到 GitHub Releases（产物命名与自动更新器完全匹配）。
 - 预留 **SignPath Foundation** 开源免费 Windows 代码签名步骤：配置 `SIGNPATH_*` Secrets 后自动启用，未配置前可正常发布未签名包。

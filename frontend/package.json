@@ -1,7 +1,7 @@
 {
   "name": "gradedesk-frontend",
   "private": true,
-  "version": "3.0.0-alpha.7-go.5",
+  "version": "0.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
