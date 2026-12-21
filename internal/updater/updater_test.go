@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"testing"
 )
 
@@ -47,9 +48,19 @@ func TestSelectAsset(t *testing.T) {
 }
 
 func TestCheckAndDownloadWithDigestAndZip(t *testing.T) {
+	entryName := "GradeDesk-go.exe"
+	assetName := "GradeDesk-go-3.1.0-Windows-x64.zip"
+	if runtime.GOOS == "darwin" {
+		entryName = "GradeDesk-go"
+		assetName = "GradeDesk-go-3.1.0-macOS-" + runtime.GOARCH + ".zip"
+	} else if runtime.GOOS == "linux" {
+		entryName = "GradeDesk-go"
+		assetName = "GradeDesk-go-3.1.0-Linux-" + runtime.GOARCH + ".zip"
+	}
+
 	var zipBuf bytes.Buffer
 	zw := zip.NewWriter(&zipBuf)
-	fw, err := zw.Create("GradeDesk.exe")
+	fw, err := zw.Create(entryName)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +79,7 @@ func TestCheckAndDownloadWithDigestAndZip(t *testing.T) {
 				Body:    "- 新增自动更新\n- 优化批改速度",
 				HTMLURL: "https://github.com/wcz0/GradeDesk/releases/tag/v3.1.0",
 				Assets: []ReleaseAsset{{
-					Name:               "GradeDesk-3.1.0-Windows-x64.zip",
+					Name:               assetName,
 					BrowserDownloadURL: srvURL + "/download/app.zip",
 					Digest:             digest,
 				}},
