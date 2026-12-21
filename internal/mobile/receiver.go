@@ -2,10 +2,10 @@
 package mobile
 
 import (
-	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"image"
 	_ "image/jpeg"
@@ -127,15 +127,53 @@ func (r *Receiver) handleUpload(w http.ResponseWriter, req *http.Request) {
 		http.Error(w, "file size invalid", http.StatusRequestEntityTooLarge)
 		return
 	}
-	body := http.MaxBytesReader(w, req.Body, MaxFileBytes)
-	data, err := io.ReadAll(body)
+	// 流式写入临时文件，避免把最多 20MB 的请求体整块读入内存。
+	tmp, err := os.CreateTemp(r.folder, ".upload-*")
 	if err != nil {
+		http.Error(w, "write failed", http.StatusInternalServerError)
+		return
+	}
+	tmpName := tmp.Name()
+	committed := false
+	defer func() {
+		if tmp != nil {
+			_ = tmp.Close()
+		}
+		if !committed {
+			_ = os.Remove(tmpName)
+		}
+	}()
+
+	body := http.MaxBytesReader(w, req.Body, MaxFileBytes)
+	written, err := io.Copy(tmp, body)
+	if err != nil {
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			http.Error(w, "payload too large", http.StatusRequestEntityTooLarge)
+		} else {
+			http.Error(w, "write failed", http.StatusInternalServerError)
+		}
+		return
+	}
+	if written <= 0 || written > MaxFileBytes {
 		http.Error(w, "payload too large", http.StatusRequestEntityTooLarge)
 		return
 	}
+	if err := tmp.Close(); err != nil {
+		tmp = nil
+		http.Error(w, "write failed", http.StatusInternalServerError)
+		return
+	}
+	tmp = nil
 
 	// 只读取图像头校验真实格式与像素上限，防止解压炸弹或伪造扩展名。
-	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
+	f, err := os.Open(tmpName)
+	if err != nil {
+		http.Error(w, "write failed", http.StatusInternalServerError)
+		return
+	}
+	cfg, format, err := image.DecodeConfig(f)
+	_ = f.Close()
 	if err != nil || (format != "jpeg" && format != "png") {
 		http.Error(w, "only valid JPEG/PNG supported", http.StatusBadRequest)
 		return
@@ -151,19 +189,20 @@ func (r *Receiver) handleUpload(w http.ResponseWriter, req *http.Request) {
 	}
 
 	r.mu.Lock()
-	if len(r.files) >= MaxFiles || r.total+int64(len(data)) > MaxTotalBytes {
+	if len(r.files) >= MaxFiles || r.total+written > MaxTotalBytes {
 		r.mu.Unlock()
 		http.Error(w, "upload quota exceeded", http.StatusRequestEntityTooLarge)
 		return
 	}
 	filename := filepath.Join(r.folder, fmt.Sprintf("%03d%s", len(r.files), ext))
-	if err := os.WriteFile(filename, data, 0o600); err != nil {
+	if err := os.Rename(tmpName, filename); err != nil {
 		r.mu.Unlock()
 		http.Error(w, "write failed", http.StatusInternalServerError)
 		return
 	}
+	committed = true
 	r.files = append(r.files, filename)
-	r.total += int64(len(data))
+	r.total += written
 	count := len(r.files)
 	r.mu.Unlock()
 

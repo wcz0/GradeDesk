@@ -34,6 +34,7 @@ import (
 
 // App 是暴露给 Wails 前端的统一薄门面，所有业务逻辑均位于 internal/ 包中。
 type App struct {
+	ctxMu      sync.RWMutex
 	ctx        context.Context
 	dataDir    string
 	classrooms *store.ClassRegister
@@ -41,8 +42,9 @@ type App struct {
 	state      *store.LocalStateStore
 	crash      *crashlog.Recorder
 
-	mobileMu sync.Mutex
-	receiver *mobile.Receiver
+	mobileMu   sync.Mutex
+	receiver   *mobile.Receiver
+	receiverQR string
 }
 
 // SystemInfo 返回当前 Go + Wails 运行时信息。
@@ -94,11 +96,30 @@ func newAppWithDir(dir string) *App {
 }
 
 func (a *App) startup(ctx context.Context) {
+	a.ctxMu.Lock()
 	a.ctx = ctx
+	a.ctxMu.Unlock()
+}
+
+func (a *App) appContext() context.Context {
+	a.ctxMu.RLock()
+	defer a.ctxMu.RUnlock()
+	return a.ctx
+}
+
+// focusMainWindow 在用户重复启动应用时唤起已存在的主窗口。
+func (a *App) focusMainWindow() {
+	ctx := a.appContext()
+	if ctx == nil {
+		return
+	}
+	wailsruntime.WindowUnminimise(ctx)
+	wailsruntime.WindowShow(ctx)
 }
 
 func (a *App) shutdown(_ context.Context) {
 	_ = a.StopMobileUpload()
+	_ = a.classrooms.Close()
 }
 
 // GetSystemInfo 返回应用版本、基准提交与本机数据目录。
@@ -183,6 +204,9 @@ func (a *App) RunLiveGrading(imagePath string) (GradingRunOutput, error) {
 	if err != nil {
 		return GradingRunOutput{}, err
 	}
+	sheetImage := llm.ImageInput{Tag: "sheet", MIME: "image/jpeg", Data: imgBytes}
+	// 同张试卷会被多个题组并发及复核重复发送：仅编码一次 base64 data URL，所有请求共享。
+	sheetImage.Prepare()
 
 	var pack *domain.SubjectPack
 	for _, p := range subjects.Builtins() {
@@ -221,7 +245,7 @@ func (a *App) RunLiveGrading(imagePath string) (GradingRunOutput, error) {
 			AllowEmptyKey: cfg.AllowEmptyKey,
 			System:        "你是严谨的阅卷助手。只输出合规 JSON，不要附加多余解释。",
 			Prompt:        grading.BuildGroupPrompt(group),
-			Images:        []llm.ImageInput{{Tag: "sheet", MIME: "image/jpeg", Data: imgBytes}},
+			Images:        []llm.ImageInput{sheetImage},
 		}
 		resp, callErr := guard.Execute(ctx, req, client.CallOpenAI)
 		if callErr != nil {
@@ -593,10 +617,10 @@ func (a *App) ApplyUpdate() error {
 	if err := updater.ApplyAndScheduleRestart(bin); err != nil {
 		return err
 	}
-	if a.ctx != nil {
+	if ctx := a.appContext(); ctx != nil {
 		go func() {
 			time.Sleep(250 * time.Millisecond)
-			wailsruntime.Quit(a.ctx)
+			wailsruntime.Quit(ctx)
 		}()
 	}
 	return nil
@@ -612,8 +636,8 @@ func (a *App) OpenExternalURL(rawURL string) {
 	if !strings.HasPrefix(strings.ToLower(strings.TrimSpace(rawURL)), "https://") {
 		return
 	}
-	if a.ctx != nil {
-		wailsruntime.BrowserOpenURL(a.ctx, rawURL)
+	if ctx := a.appContext(); ctx != nil {
+		wailsruntime.BrowserOpenURL(ctx, rawURL)
 	}
 }
 
@@ -642,8 +666,8 @@ func (a *App) FormatErrorReport(userNote string) string {
 // OpenGitHubIssue 生成预填脱敏日志的 GitHub Issue 链接并在默认浏览器打开。
 func (a *App) OpenGitHubIssue(userNote string) string {
 	issueURL := a.crash.BuildIssueURL(crashlog.DefaultRepo, version.AppVersion, userNote)
-	if a.ctx != nil {
-		wailsruntime.BrowserOpenURL(a.ctx, issueURL)
+	if ctx := a.appContext(); ctx != nil {
+		wailsruntime.BrowserOpenURL(ctx, issueURL)
 	}
 	return issueURL
 }
@@ -655,8 +679,7 @@ func (a *App) StartMobileUpload() (MobileUploadStatus, error) {
 	a.mobileMu.Lock()
 	defer a.mobileMu.Unlock()
 	if a.receiver != nil {
-		qr, _ := mobile.QRCodeDataURL(a.receiver.URL(), 240)
-		return MobileUploadStatus{Running: true, URL: a.receiver.URL(), QRDataURL: qr, Files: a.receiver.Files()}, nil
+		return MobileUploadStatus{Running: true, URL: a.receiver.URL(), QRDataURL: a.receiverQR, Files: a.receiver.Files()}, nil
 	}
 	host := detectLANIP()
 	folder := filepath.Join(a.dataDir, "uploads", time.Now().Format("20060102-150405"))
@@ -664,8 +687,9 @@ func (a *App) StartMobileUpload() (MobileUploadStatus, error) {
 	if err != nil {
 		return MobileUploadStatus{}, err
 	}
-	a.receiver = r
 	qr, _ := mobile.QRCodeDataURL(r.URL(), 240)
+	a.receiver = r
+	a.receiverQR = qr
 	return MobileUploadStatus{Running: true, URL: r.URL(), QRDataURL: qr, Files: r.Files()}, nil
 }
 
@@ -674,6 +698,7 @@ func (a *App) StopMobileUpload() error {
 	a.mobileMu.Lock()
 	r := a.receiver
 	a.receiver = nil
+	a.receiverQR = ""
 	a.mobileMu.Unlock()
 	if r == nil {
 		return nil
@@ -690,8 +715,8 @@ func (a *App) GetMobileUploadStatus() MobileUploadStatus {
 	if a.receiver == nil {
 		return MobileUploadStatus{Running: false, Files: []string{}}
 	}
-	qr, _ := mobile.QRCodeDataURL(a.receiver.URL(), 240)
-	return MobileUploadStatus{Running: true, URL: a.receiver.URL(), QRDataURL: qr, Files: a.receiver.Files()}
+	// 二维码地址在服务生命周期内固定，复用启动时缓存的 Data URL，避免每次轮询重复生成 PNG。
+	return MobileUploadStatus{Running: true, URL: a.receiver.URL(), QRDataURL: a.receiverQR, Files: a.receiver.Files()}
 }
 
 func loadAndNormalizeSheetImage(path string, paper domain.PaperSize) ([]byte, error) {

@@ -75,6 +75,9 @@ func TestEqualizeIlluminationBrightensShadow(t *testing.T) {
 	if topAfter <= topBefore {
 		t.Fatalf("expected shadowed top brightened: before=%d after=%d", topBefore, topAfter)
 	}
+	if got := img.RGBAAt(50, 10).R; got != topBefore {
+		t.Fatalf("EqualizeIllumination must not mutate input: before=%d after=%d", topBefore, got)
+	}
 }
 
 func TestDetectDocumentQuadAndCorrectPhoto(t *testing.T) {
@@ -83,6 +86,7 @@ func TestDetectDocumentQuadAndCorrectPhoto(t *testing.T) {
 	// 在暗桌面放一张近似 A4 比例的白纸。
 	fillRect(img, 45, 50, 255, 347, color.RGBA{242, 242, 242, 255})
 	paper := domain.PaperSize{WidthMM: 210, HeightMM: 297}
+	origPixel := img.RGBAAt(100, 100)
 
 	out, warped, err := CorrectPhoto(img, paper, 1000)
 	if err != nil {
@@ -94,6 +98,9 @@ func TestDetectDocumentQuadAndCorrectPhoto(t *testing.T) {
 	ratio := float64(out.Bounds().Dx()) / float64(out.Bounds().Dy())
 	if math.Abs(ratio-paper.WidthMM/paper.HeightMM) > 0.02 {
 		t.Fatalf("unexpected warped aspect ratio: %v", ratio)
+	}
+	if got := img.RGBAAt(100, 100); got != origPixel {
+		t.Fatalf("CorrectPhoto must not mutate caller image: before=%+v after=%+v", origPixel, got)
 	}
 }
 

@@ -17,11 +17,15 @@ export function UploadView({ onNotify }: { onNotify: (msg: string) => void }) {
 
   useEffect(() => {
     void refresh();
+  }, []);
+
+  useEffect(() => {
+    if (!status.running) return;
     const timer = window.setInterval(() => {
       void refresh();
     }, 3000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [status.running]);
 
   async function toggleServer() {
     setBusy(true);

@@ -6,8 +6,8 @@ import (
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
-	"github.com/wcz0/gradedesk/internal/version"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
+	"github.com/wcz0/gradedesk/internal/version"
 )
 
 //go:embed all:frontend/dist
@@ -27,6 +27,12 @@ func main() {
 		},
 		OnStartup:  app.startup,
 		OnShutdown: app.shutdown,
+		SingleInstanceLock: &options.SingleInstanceLock{
+			UniqueId: "github.com/wcz0/gradedesk",
+			OnSecondInstanceLaunch: func(_ options.SecondInstanceData) {
+				app.focusMainWindow()
+			},
+		},
 		Bind: []any{
 			app,
 		},

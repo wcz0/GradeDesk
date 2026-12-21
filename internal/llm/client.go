@@ -14,10 +14,29 @@ import (
 )
 
 // ImageInput 表示随多模态请求发送的单张图像。
+// DataURL 可由 EncodeImageDataURL/Prepare 预先编码并跨并发请求复用；不会参与 JSON 编码。
 type ImageInput struct {
-	Tag  string `json:"tag,omitempty"`
-	MIME string `json:"mime"`
-	Data []byte `json:"data"`
+	Tag     string `json:"tag,omitempty"`
+	MIME    string `json:"mime"`
+	Data    []byte `json:"data"`
+	DataURL string `json:"-"`
+}
+
+// EncodeImageDataURL 将图像字节编码为 OpenAI 兼容的 data URL。
+func EncodeImageDataURL(mime string, data []byte) string {
+	mime = strings.TrimSpace(mime)
+	if mime == "" {
+		mime = "image/jpeg"
+	}
+	return "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(data)
+}
+
+// Prepare 预先编码 DataURL；多次调用或已设置 DataURL 时不会重复编码。
+func (img *ImageInput) Prepare() {
+	if img == nil || img.DataURL != "" {
+		return
+	}
+	img.DataURL = EncodeImageDataURL(img.MIME, img.Data)
 }
 
 // ChatRequest 定义统一的对话/视觉模型调用请求。
@@ -109,11 +128,10 @@ func (c *Client) CallOpenAI(ctx context.Context, req ChatRequest, apiKey string)
 		parts := make([]openAIContentPart, 0, len(req.Images)+1)
 		parts = append(parts, openAIContentPart{Type: "text", Text: req.Prompt})
 		for _, img := range req.Images {
-			mime := strings.TrimSpace(img.MIME)
-			if mime == "" {
-				mime = "image/jpeg"
+			dataURL := img.DataURL
+			if dataURL == "" {
+				dataURL = EncodeImageDataURL(img.MIME, img.Data)
 			}
-			dataURL := fmt.Sprintf("data:%s;base64,%s", mime, base64.StdEncoding.EncodeToString(img.Data))
 			parts = append(parts, openAIContentPart{
 				Type:     "image_url",
 				ImageURL: &openAIImageURL{URL: dataURL},

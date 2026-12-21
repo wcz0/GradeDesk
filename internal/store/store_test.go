@@ -33,6 +33,7 @@ func TestDefaultDataDirUsesGradeDeskGo(t *testing.T) {
 
 func TestClassRegisterCRUDAndOptimisticLock(t *testing.T) {
 	reg := NewClassRegister(filepath.Join(t.TempDir(), "classrooms.sqlite3"))
+	t.Cleanup(func() { _ = reg.Close() })
 
 	items, err := reg.List(false)
 	if err != nil || len(items) != 0 {
@@ -69,6 +70,31 @@ func TestClassRegisterCRUDAndOptimisticLock(t *testing.T) {
 	all, _ := reg.List(true)
 	if len(active) != 0 || len(all) != 1 || !all[0].Archived {
 		t.Fatalf("archive check failed: active=%d all=%+v", len(active), all)
+	}
+}
+
+func TestClassRegisterReusesHandleAndReopens(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "classrooms.sqlite3")
+	reg := NewClassRegister(path)
+	if _, err := reg.SaveName("三年级二班", ""); err != nil {
+		t.Fatalf("SaveName failed: %v", err)
+	}
+	db1, err := reg.dbHandle()
+	if err != nil {
+		t.Fatalf("dbHandle failed: %v", err)
+	}
+	db2, err := reg.dbHandle()
+	if err != nil || db1 != db2 {
+		t.Fatalf("expected persistent db handle reuse, got err=%v same=%v", err, db1 == db2)
+	}
+	if err := reg.Close(); err != nil {
+		t.Fatalf("Close failed: %v", err)
+	}
+	reopened := NewClassRegister(path)
+	t.Cleanup(func() { _ = reopened.Close() })
+	items, err := reopened.List(false)
+	if err != nil || len(items) != 1 || items[0].Name != "三年级二班" {
+		t.Fatalf("expected persisted class after reopen, got %+v (err=%v)", items, err)
 	}
 }
 

@@ -92,20 +92,47 @@ func BoxBlurGray(src *image.Gray, radius int) *image.Gray {
 }
 
 // EqualizeIllumination 消除手机拍摄试卷时的局部阴影与光照不均（等价于上游 core/mobile.py 增益图方案）。
+// 返回新图像，不修改调用方传入的 src。
 func EqualizeIllumination(src *image.RGBA) *image.RGBA {
+	return equalizeIllumination(src, false)
+}
+
+// equalizeIllumination 在 inPlace 为 true 且 src 起点为 (0,0) 时就地写回，避免额外分配整幅 RGBA。
+func equalizeIllumination(src *image.RGBA, inPlace bool) *image.RGBA {
 	sb := src.Bounds()
 	w, h := sb.Dx(), sb.Dy()
-	gray := ToGray(src)
-	small := ResizeBilinearGray(gray, 80, 100)
+	if w <= 0 || h <= 0 {
+		return image.NewRGBA(image.Rect(0, 0, w, h))
+	}
+	// 直接下采样得到小灰度图，跳过全分辨率灰度图与全分辨率背景图两份临时缓冲。
+	small := downscaleGray(src, 80, 100)
 	dilated := DilateGray(small, 2)
 	bgSmall := BoxBlurGray(dilated, 4)
-	bg := ResizeBilinearGray(bgSmall, w, h)
+	bb := bgSmall.Bounds()
+	xs := bilinearAxis(bb.Dx(), w)
+	ys := bilinearAxis(bb.Dy(), h)
 
-	dst := image.NewRGBA(image.Rect(0, 0, w, h))
+	var dst *image.RGBA
+	if inPlace && sb.Min.X == 0 && sb.Min.Y == 0 {
+		dst = src
+	} else {
+		dst = image.NewRGBA(image.Rect(0, 0, w, h))
+	}
 	for y := 0; y < h; y++ {
-		bgRow := y * bg.Stride
+		ay := ys[y]
+		bgRow0 := bgSmall.PixOffset(bb.Min.X, bb.Min.Y+ay.i0)
+		bgRow1 := bgSmall.PixOffset(bb.Min.X, bb.Min.Y+ay.i1)
+		srcRow := src.PixOffset(sb.Min.X, sb.Min.Y+y)
+		dstRow := dst.PixOffset(dst.Rect.Min.X, dst.Rect.Min.Y+y)
 		for x := 0; x < w; x++ {
-			light := float64(bg.Pix[bgRow+x])
+			ax := xs[x]
+			v00 := float64(bgSmall.Pix[bgRow0+ax.i0])
+			v10 := float64(bgSmall.Pix[bgRow0+ax.i1])
+			v01 := float64(bgSmall.Pix[bgRow1+ax.i0])
+			v11 := float64(bgSmall.Pix[bgRow1+ax.i1])
+			top := v00*(1-ax.f) + v10*ax.f
+			bot := v01*(1-ax.f) + v11*ax.f
+			light := float64(uint8(clampFloat(top*(1-ay.f)+bot*ay.f+0.5, 0, 255)))
 			if light < 1 {
 				light = 1
 			}
@@ -115,8 +142,8 @@ func EqualizeIllumination(src *image.RGBA) *image.RGBA {
 			} else if gain > 1.45 {
 				gain = 1.45
 			}
-			si := src.PixOffset(sb.Min.X+x, sb.Min.Y+y)
-			di := dst.PixOffset(x, y)
+			si := srcRow + x*4
+			di := dstRow + x*4
 			dst.Pix[di+0] = uint8(clampFloat(float64(src.Pix[si+0])*gain+0.5, 0, 255))
 			dst.Pix[di+1] = uint8(clampFloat(float64(src.Pix[si+1])*gain+0.5, 0, 255))
 			dst.Pix[di+2] = uint8(clampFloat(float64(src.Pix[si+2])*gain+0.5, 0, 255))
@@ -141,7 +168,7 @@ func DetectDocumentQuad(src image.Image, paper domain.PaperSize) (quad [4]Point,
 	}
 	scale := float64(targetW) / float64(origW)
 	targetH := maxInt(20, int(math.Round(float64(origH)*scale)))
-	gray := ResizeBilinearGray(ToGray(src), targetW, targetH)
+	gray := downscaleGray(src, targetW, targetH)
 	thr := OtsuThreshold(gray)
 
 	// 若整图亮度分布极窄（纯白扫描件无桌面边界），跳过透视拉正。
@@ -222,7 +249,7 @@ func DetectDocumentQuad(src image.Image, paper domain.PaperSize) (quad [4]Point,
 
 // CorrectPhoto 自动检测纸张四角并执行透视拉正与光照均衡；未检出纸边时仅执行光照均衡。
 func CorrectPhoto(src image.Image, paper domain.PaperSize, maxHeight int) (*image.RGBA, bool, error) {
-	rgba := ToRGBA(src)
+	rgba, owned := rgbaForProcessing(src)
 	if maxHeight <= 0 {
 		maxHeight = 3200
 	}
@@ -240,10 +267,11 @@ func CorrectPhoto(src image.Image, paper domain.PaperSize, maxHeight int) (*imag
 		if err != nil {
 			return nil, false, err
 		}
-		rgba = out
-		warped = true
+		// WarpPerspective 返回新分配的图像，可直接就地做光照均衡。
+		return equalizeIllumination(out, true), true, nil
 	}
-	return EqualizeIllumination(rgba), warped, nil
+	// 仅当 rgba 是本次新建副本时才允许就地修改，避免污染调用方原图。
+	return equalizeIllumination(rgba, owned), warped, nil
 }
 
 // InkEdgeRisk 描述题框裁图四边是否存在被截断的手写墨迹风险。
@@ -310,8 +338,8 @@ func AlignTranslation(template, scan image.Image, maxShiftPX int) (dx, dy int) {
 	if maxShiftPX <= 0 {
 		maxShiftPX = 16
 	}
-	tSmall := ResizeBilinearGray(ToGray(template), 160, 220)
-	sSmall := ResizeBilinearGray(ToGray(scan), 160, 220)
+	tSmall := downscaleGray(template, 160, 220)
+	sSmall := downscaleGray(scan, 160, 220)
 	b := tSmall.Bounds()
 	w, h := b.Dx(), b.Dy()
 	origW := template.Bounds().Dx()

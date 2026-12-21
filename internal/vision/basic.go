@@ -4,6 +4,7 @@ package vision
 import (
 	"image"
 	"image/color"
+	"image/draw"
 	"math"
 
 	"github.com/wcz0/gradedesk/internal/domain"
@@ -14,16 +15,31 @@ func ToRGBA(src image.Image) *image.RGBA {
 	b := src.Bounds()
 	w, h := b.Dx(), b.Dy()
 	dst := image.NewRGBA(image.Rect(0, 0, w, h))
-	if r, ok := src.(*image.RGBA); ok && b.Min.X == 0 && b.Min.Y == 0 {
-		copy(dst.Pix, r.Pix)
+	if w == 0 || h == 0 {
 		return dst
 	}
-	for y := 0; y < h; y++ {
-		for x := 0; x < w; x++ {
-			dst.Set(x, y, src.At(b.Min.X+x, b.Min.Y+y))
+	if r, ok := src.(*image.RGBA); ok {
+		rowBytes := w * 4
+		for y := 0; y < h; y++ {
+			srcOff := r.PixOffset(b.Min.X, b.Min.Y+y)
+			copy(dst.Pix[y*dst.Stride:y*dst.Stride+rowBytes], r.Pix[srcOff:srcOff+rowBytes])
+		}
+		return dst
+	}
+	// 借助 image/draw 的快速路径处理常见图像类型（YCbCr/NRGBA 等）。
+	draw.Draw(dst, dst.Bounds(), src, b.Min, draw.Src)
+	return dst
+}
+
+// rgbaForProcessing 在调用方仅读取原图且原图已是连续、零起点的 *image.RGBA 时直接复用，避免整图复制。
+func rgbaForProcessing(src image.Image) (*image.RGBA, bool) {
+	if r, ok := src.(*image.RGBA); ok {
+		b := r.Bounds()
+		if b.Min.X == 0 && b.Min.Y == 0 && r.Stride == b.Dx()*4 {
+			return r, false
 		}
 	}
-	return dst
+	return ToRGBA(src), true
 }
 
 // ToGray 将图像转换为标准 Rec.601 灰度图。
@@ -31,13 +47,109 @@ func ToGray(src image.Image) *image.Gray {
 	b := src.Bounds()
 	w, h := b.Dx(), b.Dy()
 	dst := image.NewGray(image.Rect(0, 0, w, h))
-	for y := 0; y < h; y++ {
+	if w == 0 || h == 0 {
+		return dst
+	}
+	switch s := src.(type) {
+	case *image.Gray:
+		for y := 0; y < h; y++ {
+			srcOff := s.PixOffset(b.Min.X, b.Min.Y+y)
+			copy(dst.Pix[y*dst.Stride:y*dst.Stride+w], s.Pix[srcOff:srcOff+w])
+		}
+	case *image.RGBA:
+		for y := 0; y < h; y++ {
+			dstRow := y * dst.Stride
+			srcOff := s.PixOffset(b.Min.X, b.Min.Y+y)
+			for x := 0; x < w; x++ {
+				i := srcOff + x*4
+				dst.Pix[dstRow+x] = luma8(s.Pix[i], s.Pix[i+1], s.Pix[i+2])
+			}
+		}
+	default:
+		for y := 0; y < h; y++ {
+			row := y * dst.Stride
+			for x := 0; x < w; x++ {
+				r, g, bl, _ := src.At(b.Min.X+x, b.Min.Y+y).RGBA()
+				dst.Pix[row+x] = luma16(r, g, bl)
+			}
+		}
+	}
+	return dst
+}
+
+func luma16(r, g, b uint32) uint8 {
+	// RGBA() 返回 [0, 65535]（预乘 Alpha）
+	lum := (299*r + 587*g + 114*b) / 1000
+	return uint8(lum >> 8)
+}
+
+func luma8(r, g, b uint8) uint8 {
+	return luma16(uint32(r)*0x101, uint32(g)*0x101, uint32(b)*0x101)
+}
+
+// lumaAt 读取指定像素的 Rec.601 灰度值，避免为小图缩放生成全尺寸中间灰度图。
+func lumaAt(src image.Image, b image.Rectangle, x, y int) uint8 {
+	switch s := src.(type) {
+	case *image.RGBA:
+		i := s.PixOffset(b.Min.X+x, b.Min.Y+y)
+		return luma8(s.Pix[i], s.Pix[i+1], s.Pix[i+2])
+	case *image.Gray:
+		return s.Pix[s.PixOffset(b.Min.X+x, b.Min.Y+y)]
+	default:
+		r, g, bl, _ := src.At(b.Min.X+x, b.Min.Y+y).RGBA()
+		return luma16(r, g, bl)
+	}
+}
+
+type axisSample struct {
+	i0, i1 int
+	f      float64
+}
+
+// bilinearAxis 预计算目标轴每个像素对应的源坐标与权重。
+func bilinearAxis(srcN, dstN int) []axisSample {
+	out := make([]axisSample, dstN)
+	if srcN <= 0 || dstN <= 0 {
+		return out
+	}
+	last := float64(srcN - 1)
+	for i := 0; i < dstN; i++ {
+		s := clampFloat((float64(i)+0.5)*float64(srcN)/float64(dstN)-0.5, 0, last)
+		i0 := clampInt(int(math.Floor(s)), 0, srcN-1)
+		i1 := minInt(srcN-1, i0+1)
+		out[i] = axisSample{i0: i0, i1: i1, f: s - float64(i0)}
+	}
+	return out
+}
+
+// downscaleGray 直接对源图像做双线性采样并计算 Rec.601 灰度，避免先生成全尺寸灰度图。
+func downscaleGray(src image.Image, dstW, dstH int) *image.Gray {
+	if dstW < 1 {
+		dstW = 1
+	}
+	if dstH < 1 {
+		dstH = 1
+	}
+	b := src.Bounds()
+	sw, sh := b.Dx(), b.Dy()
+	dst := image.NewGray(image.Rect(0, 0, dstW, dstH))
+	if sw <= 0 || sh <= 0 {
+		return dst
+	}
+	xs := bilinearAxis(sw, dstW)
+	ys := bilinearAxis(sh, dstH)
+	for y := 0; y < dstH; y++ {
+		ay := ys[y]
 		row := y * dst.Stride
-		for x := 0; x < w; x++ {
-			r, g, bl, _ := src.At(b.Min.X+x, b.Min.Y+y).RGBA()
-			// RGBA() 返回 [0, 65535]
-			lum := (299*r + 587*g + 114*bl) / 1000
-			dst.Pix[row+x] = uint8(lum >> 8)
+		for x := 0; x < dstW; x++ {
+			ax := xs[x]
+			v00 := float64(lumaAt(src, b, ax.i0, ay.i0))
+			v10 := float64(lumaAt(src, b, ax.i1, ay.i0))
+			v01 := float64(lumaAt(src, b, ax.i0, ay.i1))
+			v11 := float64(lumaAt(src, b, ax.i1, ay.i1))
+			top := v00*(1-ax.f) + v10*ax.f
+			bot := v01*(1-ax.f) + v11*ax.f
+			dst.Pix[row+x] = uint8(clampFloat(top*(1-ay.f)+bot*ay.f+0.5, 0, 255))
 		}
 	}
 	return dst
@@ -123,11 +235,7 @@ func CropNormBox(src image.Image, box domain.NormBox) *image.RGBA {
 		y1 = minInt(h, y0+1)
 	}
 	dst := image.NewRGBA(image.Rect(0, 0, x1-x0, y1-y0))
-	for y := y0; y < y1; y++ {
-		for x := x0; x < x1; x++ {
-			dst.Set(x-x0, y-y0, src.At(b.Min.X+x, b.Min.Y+y))
-		}
-	}
+	draw.Draw(dst, dst.Bounds(), src, image.Pt(b.Min.X+x0, b.Min.Y+y0), draw.Src)
 	return dst
 }
 

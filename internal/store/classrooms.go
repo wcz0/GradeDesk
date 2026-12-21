@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 
 	"github.com/google/uuid"
 	_ "modernc.org/sqlite"
@@ -35,6 +36,9 @@ func DefaultDataDir() (string, error) {
 // ClassRegister 管理本地 classrooms.sqlite3，表结构与上游 core/classrooms.py 完全兼容。
 type ClassRegister struct {
 	path string
+
+	mu sync.Mutex
+	db *sql.DB
 }
 
 // NewClassRegister 创建班级存储实例。
@@ -112,7 +116,13 @@ CREATE INDEX IF NOT EXISTS atoms_class ON student_atom_records(class_id, student
 CREATE INDEX IF NOT EXISTS atoms_batch ON student_atom_records(assignment_id, batch_id);
 `
 
-func (r *ClassRegister) open() (*sql.DB, error) {
+// dbHandle 懒加载并复用同一个 SQLite 连接池，避免每次操作重复打开数据库与建表。
+func (r *ClassRegister) dbHandle() (*sql.DB, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.db != nil {
+		return r.db, nil
+	}
 	if err := os.MkdirAll(filepath.Dir(r.path), 0o700); err != nil {
 		return nil, err
 	}
@@ -121,15 +131,30 @@ func (r *ClassRegister) open() (*sql.DB, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	if _, err := db.Exec("PRAGMA foreign_keys = ON;"); err != nil {
-		db.Close()
+	db.SetMaxIdleConns(1)
+	db.SetConnMaxLifetime(0)
+	if _, err := db.Exec("PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;"); err != nil {
+		_ = db.Close()
 		return nil, err
 	}
 	if _, err := db.Exec(classroomSchemaSQL); err != nil {
-		db.Close()
+		_ = db.Close()
 		return nil, err
 	}
+	r.db = db
 	return db, nil
+}
+
+// Close 关闭已打开的数据库连接；之后再次操作会按需重新打开。
+func (r *ClassRegister) Close() error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.db == nil {
+		return nil
+	}
+	err := r.db.Close()
+	r.db = nil
+	return err
 }
 
 // List 返回班级列表；数据库尚未创建时返回空切片。
@@ -137,11 +162,10 @@ func (r *ClassRegister) List(includeArchived bool) ([]domain.Classroom, error) {
 	if _, err := os.Stat(r.path); errors.Is(err, os.ErrNotExist) {
 		return []domain.Classroom{}, nil
 	}
-	db, err := r.open()
+	db, err := r.dbHandle()
 	if err != nil {
 		return nil, err
 	}
-	defer db.Close()
 
 	query := "SELECT id, name, archived, students FROM classes WHERE archived=0 ORDER BY archived, name"
 	if includeArchived {
@@ -181,11 +205,10 @@ func (r *ClassRegister) SaveName(name string, classID string) (string, error) {
 	if trimmed == "" {
 		return "", errors.New("请输入班级名称。")
 	}
-	db, err := r.open()
+	db, err := r.dbHandle()
 	if err != nil {
 		return "", err
 	}
-	defer db.Close()
 
 	if classID == "" {
 		classID = strings.ReplaceAll(uuid.NewString(), "-", "")
@@ -204,11 +227,10 @@ func (r *ClassRegister) SaveName(name string, classID string) (string, error) {
 
 // SetArchived 归档或恢复班级。
 func (r *ClassRegister) SetArchived(classID string, archived bool) error {
-	db, err := r.open()
+	db, err := r.dbHandle()
 	if err != nil {
 		return err
 	}
-	defer db.Close()
 	flag := 0
 	if archived {
 		flag = 1
@@ -235,11 +257,10 @@ func (r *ClassRegister) ReplaceStudents(current domain.Classroom, next []domain.
 		return err
 	}
 
-	db, err := r.open()
+	db, err := r.dbHandle()
 	if err != nil {
 		return err
 	}
-	defer db.Close()
 
 	res, err := db.Exec(
 		"UPDATE classes SET students=? WHERE id=? AND archived=0 AND students=?",

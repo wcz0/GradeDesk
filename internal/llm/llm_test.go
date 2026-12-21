@@ -165,6 +165,26 @@ func TestSpendingGuardKeyFailoverOn429(t *testing.T) {
 	}
 }
 
+func TestImageInputPrepareReusesDataURL(t *testing.T) {
+	img := ImageInput{MIME: "image/png", Data: []byte("abc")}
+	img.Prepare()
+	if want := "data:image/png;base64,YWJj"; img.DataURL != want {
+		t.Fatalf("unexpected prepared data URL: %q", img.DataURL)
+	}
+	first := img.DataURL
+	img.Prepare()
+	if img.DataURL != first {
+		t.Fatalf("Prepare should not re-encode existing DataURL")
+	}
+	raw, err := json.Marshal(img)
+	if err != nil {
+		t.Fatalf("json.Marshal failed: %v", err)
+	}
+	if strings.Contains(string(raw), "data:image") || strings.Contains(string(raw), "DataURL") {
+		t.Fatalf("DataURL should not be serialized into image JSON: %s", raw)
+	}
+}
+
 func TestClientCallOpenAIMultimodalAndRetry(t *testing.T) {
 	var attempts atomic.Int32
 	var gotAuth string

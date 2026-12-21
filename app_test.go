@@ -15,6 +15,7 @@ import (
 func TestAppFacadeEndToEndFlow(t *testing.T) {
 	dir := t.TempDir()
 	app := newAppWithDir(dir)
+	t.Cleanup(func() { _ = app.classrooms.Close() })
 
 	info := app.GetSystemInfo()
 	if info.Mode != "go-wails-native" || info.DataDir != dir {

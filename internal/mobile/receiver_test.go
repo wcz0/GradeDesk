@@ -8,13 +8,15 @@ import (
 	"image/png"
 	"io"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 	"time"
 )
 
 func TestReceiverSecurityAndUpload(t *testing.T) {
-	r, err := Start("127.0.0.1", t.TempDir())
+	dir := t.TempDir()
+	r, err := Start("127.0.0.1", dir)
 	if err != nil {
 		t.Fatalf("Start failed: %v", err)
 	}
@@ -54,6 +56,9 @@ func TestReceiverSecurityAndUpload(t *testing.T) {
 	if badImgResp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("expected 400 for invalid image, got %d", badImgResp.StatusCode)
 	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
+		t.Fatalf("invalid upload should not leave temp files: entries=%v err=%v", entries, err)
+	}
 
 	// 合法 PNG 应保存并计数。
 	img := image.NewRGBA(image.Rect(0, 0, 16, 16))
@@ -73,6 +78,9 @@ func TestReceiverSecurityAndUpload(t *testing.T) {
 	}
 	if len(r.Files()) != 1 {
 		t.Fatalf("expected 1 saved file, got %d", len(r.Files()))
+	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 1 {
+		t.Fatalf("expected only the committed upload file, entries=%v err=%v", entries, err)
 	}
 
 	// 二维码生成应返回有效 PNG Data URL。
