@@ -230,6 +230,7 @@ export interface PaperState {
   pages: PaperPageState[];
   excluded: boolean;
   exclude_reason?: string;
+  late_submission?: boolean;
   status: string;
   error?: string;
   summary?: BatchSummary;

@@ -55,15 +55,19 @@ interface WailsAppBridge {
   OverrideVerdict(questionID: string, verdict: string): Promise<GradingRunOutput>;
   ExportOverlayPDF(filename: string): Promise<string>;
   PickPaperFiles(): Promise<string[]>;
+  PickLatePaperFiles(): Promise<string[]>;
   ImportPaperStack(paths: string[], duplex: boolean): Promise<WorkspaceState>;
+  AppendLatePapers(paths: string[]): Promise<WorkspaceState>;
   GetPaperPagePreview(paperID: string, pageIndex: number, maxEdge: number): Promise<string>;
   SetPaperExcluded(paperID: string, excluded: boolean): Promise<WorkspaceState>;
   SavePaperHeader(paperID: string, headerText: string): Promise<WorkspaceState>;
   AssignPaperStudent(paperID: string, classID: string, studentID: string): Promise<WorkspaceState>;
   AutoPairPaperHeaders(classID: string): Promise<WorkspaceState>;
+  AutoPairLatePaperHeaders(classID: string): Promise<WorkspaceState>;
   DeletePaper(paperID: string): Promise<WorkspaceState>;
   SaveGradingMode(mode: string): Promise<WorkspaceState>;
   StartBatchGrading(): Promise<GradingTaskState>;
+  StartLateBatchGrading(): Promise<GradingTaskState>;
   CancelGradingTask(): Promise<GradingTaskState>;
   GetGradingTask(): Promise<GradingTaskState>;
   GetModelConfig(): Promise<ModelConfig>;
@@ -163,7 +167,9 @@ export const backend = {
   overrideVerdict: (questionID: string, verdict: string) => bridge().OverrideVerdict(questionID, verdict),
   exportOverlayPDF: (filename: string) => bridge().ExportOverlayPDF(filename),
   pickPaperFiles: () => bridge().PickPaperFiles(),
+  pickLatePaperFiles: () => bridge().PickLatePaperFiles(),
   importPaperStack: (paths: string[], duplex: boolean) => bridge().ImportPaperStack(paths, duplex),
+  appendLatePapers: (paths: string[]) => bridge().AppendLatePapers(paths),
   getPaperPagePreview: (paperID: string, pageIndex: number, maxEdge: number) =>
     bridge().GetPaperPagePreview(paperID, pageIndex, maxEdge),
   setPaperExcluded: (paperID: string, excluded: boolean) => bridge().SetPaperExcluded(paperID, excluded),
@@ -171,9 +177,11 @@ export const backend = {
   assignPaperStudent: (paperID: string, classID: string, studentID: string) =>
     bridge().AssignPaperStudent(paperID, classID, studentID),
   autoPairPaperHeaders: (classID: string) => bridge().AutoPairPaperHeaders(classID),
+  autoPairLatePaperHeaders: (classID: string) => bridge().AutoPairLatePaperHeaders(classID),
   deletePaper: (paperID: string) => bridge().DeletePaper(paperID),
   saveGradingMode: (mode: string) => bridge().SaveGradingMode(mode),
   startBatchGrading: () => bridge().StartBatchGrading(),
+  startLateBatchGrading: () => bridge().StartLateBatchGrading(),
   cancelGradingTask: () => bridge().CancelGradingTask(),
   getGradingTask: () => bridge().GetGradingTask(),
   // Wails 后台整班批改事件：任务进度快照与单份试卷完成结果，返回取消订阅函数。

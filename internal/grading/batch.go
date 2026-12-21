@@ -51,11 +51,13 @@ type PaperState struct {
 	Pages           []PaperPageState `json:"pages"`
 	Excluded        bool             `json:"excluded"`
 	ExcludeReason   string           `json:"exclude_reason,omitempty"` // blank | void
-	Status          string           `json:"status"`
-	Error           string           `json:"error,omitempty"`
-	Summary         *BatchSummary    `json:"summary,omitempty"`
-	Results         []QuestionResult `json:"results,omitempty"`
-	UpdatedAt       string           `json:"updated_at,omitempty"`
+	// Late 标记通过「追加补交卷」进入已有批次的试卷：仅对补交部分执行配对与批改，原批次结果与打印记录保持不变。
+	Late      bool             `json:"late_submission,omitempty"`
+	Status    string           `json:"status"`
+	Error     string           `json:"error,omitempty"`
+	Summary   *BatchSummary    `json:"summary,omitempty"`
+	Results   []QuestionResult `json:"results,omitempty"`
+	UpdatedAt string           `json:"updated_at,omitempty"`
 }
 
 // SplitPapers 按扫描顺序将一叠页面拆分为学生试卷。
