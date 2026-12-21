@@ -2,6 +2,12 @@
 
 本文件是项目协作与自动化任务的直接执行规范，已包含关键约定。除卡片明确要求核对的实现细节外，不要每轮再通读 README.md、CONTRIBUTING.md、CHANGELOG.md 或全仓源码。
 
+## 项目专用技能
+
+- 开发或改代码前先看 `.agents/skills/gradedesk-development/SKILL.md`：架构地图、前后端/存储/规则包约定、验证命令与常见坑；若同目录有 `CUSTOM.md` 一并应用。
+- 定时/手动自动开发看 `.agents/skills/gradedesk-auto-dev/SKILL.md`：GDESK Plane UUID、`plane.mjs` 命令、认领/交付/阻塞流程。
+- 技能按需查阅，不替代卡片描述；卡片要求是验收依据。不要因为查阅技能而通读无关源码。
+
 ## 自动化任务提速规则
 
 1. 快速进入执行，不做冗余准备：
