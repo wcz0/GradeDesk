@@ -5,11 +5,14 @@ import type {
   DeprecatedModelCheck,
   ErrorLogEntry,
   GradingRunOutput,
+  GradingTaskState,
   MatchResult,
   MobileUploadStatus,
   ModelConfig,
   PaperSize,
+  PaperState,
   PendingUpdateNotes,
+  ProjectHomeState,
   ProviderSpec,
   Question,
   Student,
@@ -23,6 +26,14 @@ import type {
 
 interface WailsAppBridge {
   GetSystemInfo(): Promise<SystemInfo>;
+  GetProjectHome(): Promise<ProjectHomeState>;
+  NewProject(): Promise<ProjectHomeState>;
+  ResumeDraft(): Promise<ProjectHomeState>;
+  PickProjectFile(): Promise<string>;
+  PickProjectSavePath(defaultName: string): Promise<string>;
+  OpenProject(path: string): Promise<ProjectHomeState>;
+  SaveProjectTo(path: string): Promise<ProjectHomeState>;
+  SaveCurrentProject(): Promise<ProjectHomeState>;
   GetWorkspace(): Promise<WorkspaceState>;
   SaveWorkspace(ws: WorkspaceState): Promise<WorkspaceState>;
   LoadSampleAssignment(): Promise<WorkspaceState>;
@@ -40,6 +51,18 @@ interface WailsAppBridge {
   RunLiveGrading(imagePath: string): Promise<GradingRunOutput>;
   OverrideVerdict(questionID: string, verdict: string): Promise<GradingRunOutput>;
   ExportOverlayPDF(filename: string): Promise<string>;
+  PickPaperFiles(): Promise<string[]>;
+  ImportPaperStack(paths: string[], duplex: boolean): Promise<WorkspaceState>;
+  GetPaperPagePreview(paperID: string, pageIndex: number, maxEdge: number): Promise<string>;
+  SetPaperExcluded(paperID: string, excluded: boolean): Promise<WorkspaceState>;
+  SavePaperHeader(paperID: string, headerText: string): Promise<WorkspaceState>;
+  AssignPaperStudent(paperID: string, classID: string, studentID: string): Promise<WorkspaceState>;
+  AutoPairPaperHeaders(classID: string): Promise<WorkspaceState>;
+  DeletePaper(paperID: string): Promise<WorkspaceState>;
+  SaveGradingMode(mode: string): Promise<WorkspaceState>;
+  StartBatchGrading(): Promise<GradingTaskState>;
+  CancelGradingTask(): Promise<GradingTaskState>;
+  GetGradingTask(): Promise<GradingTaskState>;
   GetModelConfig(): Promise<ModelConfig>;
   SaveModelConfig(cfg: ModelConfig): Promise<ModelConfig>;
   TestModelConnection(cfg: ModelConfig): Promise<string>;
@@ -74,8 +97,14 @@ interface WailsAppBridge {
   OpenGitHubIssue(userNote: string): Promise<string>;
 }
 
+interface WailsRuntimeBridge {
+  EventsOnMultiple(eventName: string, callback: (...data: unknown[]) => void, maxCallbacks: number): void;
+  EventsOff(eventName: string, ...additionalEventNames: string[]): void;
+}
+
 declare global {
   interface Window {
+    runtime?: WailsRuntimeBridge;
     go?: {
       main?: {
         App?: WailsAppBridge;
@@ -95,6 +124,14 @@ function bridge(): WailsAppBridge {
 export const backend = {
   isReady: () => Boolean(window.go?.main?.App),
   getSystemInfo: () => bridge().GetSystemInfo(),
+  getProjectHome: () => bridge().GetProjectHome(),
+  newProject: () => bridge().NewProject(),
+  resumeDraft: () => bridge().ResumeDraft(),
+  pickProjectFile: () => bridge().PickProjectFile(),
+  pickProjectSavePath: (defaultName: string) => bridge().PickProjectSavePath(defaultName),
+  openProject: (path: string) => bridge().OpenProject(path),
+  saveProjectTo: (path: string) => bridge().SaveProjectTo(path),
+  saveCurrentProject: () => bridge().SaveCurrentProject(),
   getWorkspace: () => bridge().GetWorkspace(),
   saveWorkspace: (ws: WorkspaceState) => bridge().SaveWorkspace(ws),
   loadSampleAssignment: () => bridge().LoadSampleAssignment(),
@@ -113,6 +150,33 @@ export const backend = {
   runLiveGrading: (imagePath: string) => bridge().RunLiveGrading(imagePath),
   overrideVerdict: (questionID: string, verdict: string) => bridge().OverrideVerdict(questionID, verdict),
   exportOverlayPDF: (filename: string) => bridge().ExportOverlayPDF(filename),
+  pickPaperFiles: () => bridge().PickPaperFiles(),
+  importPaperStack: (paths: string[], duplex: boolean) => bridge().ImportPaperStack(paths, duplex),
+  getPaperPagePreview: (paperID: string, pageIndex: number, maxEdge: number) =>
+    bridge().GetPaperPagePreview(paperID, pageIndex, maxEdge),
+  setPaperExcluded: (paperID: string, excluded: boolean) => bridge().SetPaperExcluded(paperID, excluded),
+  savePaperHeader: (paperID: string, headerText: string) => bridge().SavePaperHeader(paperID, headerText),
+  assignPaperStudent: (paperID: string, classID: string, studentID: string) =>
+    bridge().AssignPaperStudent(paperID, classID, studentID),
+  autoPairPaperHeaders: (classID: string) => bridge().AutoPairPaperHeaders(classID),
+  deletePaper: (paperID: string) => bridge().DeletePaper(paperID),
+  saveGradingMode: (mode: string) => bridge().SaveGradingMode(mode),
+  startBatchGrading: () => bridge().StartBatchGrading(),
+  cancelGradingTask: () => bridge().CancelGradingTask(),
+  getGradingTask: () => bridge().GetGradingTask(),
+  // Wails 后台整班批改事件：任务进度快照与单份试卷完成结果，返回取消订阅函数。
+  onGradingTask: (cb: (task: GradingTaskState) => void) => {
+    const rt = window.runtime;
+    if (!rt) return () => {};
+    rt.EventsOnMultiple('grading:task', (payload) => cb(payload as GradingTaskState), -1);
+    return () => rt.EventsOff('grading:task');
+  },
+  onGradingPaper: (cb: (paper: PaperState) => void) => {
+    const rt = window.runtime;
+    if (!rt) return () => {};
+    rt.EventsOnMultiple('grading:paper', (payload) => cb(payload as PaperState), -1);
+    return () => rt.EventsOff('grading:paper');
+  },
   getModelConfig: () => bridge().GetModelConfig(),
   saveModelConfig: (cfg: ModelConfig) => bridge().SaveModelConfig(cfg),
   testModelConnection: (cfg: ModelConfig) => bridge().TestModelConnection(cfg),

@@ -100,7 +100,7 @@ func (a *App) ImportSheetFiles(paths []string, kind string) (store.WorkspaceStat
 	}
 	if added > 0 {
 		ws.UpdatedAt = time.Now().Format("2006-01-02 15:04:05")
-		if err := a.state.SaveWorkspace(ws); err != nil {
+		if err := a.saveWorkspace(ws); err != nil {
 			return store.WorkspaceState{}, err
 		}
 	}
@@ -147,7 +147,7 @@ func (a *App) SaveSheetPageImage(dataURL, name, kind string) (store.WorkspaceSta
 	}
 	ws.Sheets = append(ws.Sheets, page)
 	ws.UpdatedAt = time.Now().Format("2006-01-02 15:04:05")
-	if err := a.state.SaveWorkspace(ws); err != nil {
+	if err := a.saveWorkspace(ws); err != nil {
 		return store.WorkspaceState{}, err
 	}
 	return ws, nil
@@ -234,7 +234,7 @@ func (a *App) RotateSheetPage(id string, quarterTurns int) (store.WorkspaceState
 	page.Height = rotated.Bounds().Dy()
 	page.Bytes = int64(out.Len())
 	ws.UpdatedAt = time.Now().Format("2006-01-02 15:04:05")
-	if err := a.state.SaveWorkspace(ws); err != nil {
+	if err := a.saveWorkspace(ws); err != nil {
 		return store.WorkspaceState{}, err
 	}
 	return ws, nil
@@ -256,7 +256,7 @@ func (a *App) DeleteSheetPage(id string) (store.WorkspaceState, error) {
 	target := ws.Sheets[idx]
 	ws.Sheets = append(ws.Sheets[:idx], ws.Sheets[idx+1:]...)
 	ws.UpdatedAt = time.Now().Format("2006-01-02 15:04:05")
-	if err := a.state.SaveWorkspace(ws); err != nil {
+	if err := a.saveWorkspace(ws); err != nil {
 		return store.WorkspaceState{}, err
 	}
 	if a.isOwnedSheetFile(target.Path) {
@@ -293,7 +293,7 @@ func (a *App) ReorderSheetPages(ids []string) (store.WorkspaceState, error) {
 	}
 	ws.Sheets = ordered
 	ws.UpdatedAt = time.Now().Format("2006-01-02 15:04:05")
-	if err := a.state.SaveWorkspace(ws); err != nil {
+	if err := a.saveWorkspace(ws); err != nil {
 		return store.WorkspaceState{}, err
 	}
 	return ws, nil

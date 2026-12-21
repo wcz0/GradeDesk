@@ -11,6 +11,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -34,14 +35,16 @@ import (
 
 // App 是暴露给 Wails 前端的统一薄门面，所有业务逻辑均位于 internal/ 包中。
 type App struct {
-	ctxMu      sync.RWMutex
-	ctx        context.Context
-	dataDir    string
-	classrooms *store.ClassRegister
-	prefs      *store.PrefStore
-	state      *store.LocalStateStore
-	crash      *crashlog.Recorder
+	ctxMu          sync.RWMutex
+	ctx            context.Context
+	dataDir        string
+	classrooms     *store.ClassRegister
+	prefs          *store.PrefStore
+	state          *store.LocalStateStore
+	projectSession *store.ProjectSessionStore
+	crash          *crashlog.Recorder
 
+	projectMu  sync.Mutex
 	mobileMu   sync.Mutex
 	receiver   *mobile.Receiver
 	receiverQR string
@@ -54,6 +57,9 @@ type SystemInfo struct {
 	DisplayName  string `json:"display_name"`
 	DataDir      string `json:"data_dir"`
 	Mode         string `json:"mode"`
+	OS           string `json:"os"`
+	Arch         string `json:"arch"`
+	Hostname     string `json:"hostname"`
 }
 
 // MobileUploadStatus 描述局域网手机临时上传服务状态。
@@ -87,11 +93,12 @@ func NewApp() *App {
 
 func newAppWithDir(dir string) *App {
 	return &App{
-		dataDir:    dir,
-		classrooms: store.NewClassRegister(filepath.Join(dir, "classrooms.sqlite3")),
-		prefs:      store.NewPrefStore(filepath.Join(dir, "preferences.json")),
-		state:      store.NewLocalStateStore(dir),
-		crash:      crashlog.NewRecorder(dir),
+		dataDir:        dir,
+		classrooms:     store.NewClassRegister(filepath.Join(dir, "classrooms.sqlite3")),
+		prefs:          store.NewPrefStore(filepath.Join(dir, "preferences.json")),
+		state:          store.NewLocalStateStore(dir),
+		projectSession: store.NewProjectSessionStore(dir),
+		crash:          crashlog.NewRecorder(dir),
 	}
 }
 
@@ -124,12 +131,16 @@ func (a *App) shutdown(_ context.Context) {
 
 // GetSystemInfo 返回应用版本、基准提交与本机数据目录。
 func (a *App) GetSystemInfo() SystemInfo {
+	hostname, _ := os.Hostname()
 	return SystemInfo{
 		Version:      version.AppVersion,
 		UpstreamBase: version.UpstreamBase,
 		DisplayName:  version.AppDisplayName,
 		DataDir:      a.dataDir,
 		Mode:         "go-wails-native",
+		OS:           runtime.GOOS,
+		Arch:         runtime.GOARCH,
+		Hostname:     hostname,
 	}
 }
 
@@ -143,7 +154,7 @@ func (a *App) GetWorkspace() store.WorkspaceState {
 // SaveWorkspace 保存当前作业工作区。
 func (a *App) SaveWorkspace(ws store.WorkspaceState) (store.WorkspaceState, error) {
 	ws.UpdatedAt = time.Now().Format("2006-01-02 15:04:05")
-	if err := a.state.SaveWorkspace(ws); err != nil {
+	if err := a.saveWorkspace(ws); err != nil {
 		return store.WorkspaceState{}, err
 	}
 	return ws, nil
@@ -159,7 +170,7 @@ func (a *App) LoadSampleAssignment() (store.WorkspaceState, error) {
 	ws.Results = []grading.QuestionResult{}
 	ws.LastRunMode = ""
 	ws.UpdatedAt = time.Now().Format("2006-01-02 15:04:05")
-	if err := a.state.SaveWorkspace(ws); err != nil {
+	if err := a.saveWorkspace(ws); err != nil {
 		return store.WorkspaceState{}, err
 	}
 	return ws, nil
@@ -176,7 +187,7 @@ func (a *App) RunDemoGrading() (GradingRunOutput, error) {
 	ws.Results = results
 	ws.LastRunMode = "demo"
 	ws.UpdatedAt = time.Now().Format("2006-01-02 15:04:05")
-	if err := a.state.SaveWorkspace(ws); err != nil {
+	if err := a.saveWorkspace(ws); err != nil {
 		return GradingRunOutput{}, err
 	}
 	return GradingRunOutput{Workspace: ws, Summary: summary}, nil
@@ -273,7 +284,7 @@ func (a *App) RunLiveGrading(imagePath string) (GradingRunOutput, error) {
 	ws.Results = results
 	ws.LastRunMode = "live"
 	ws.UpdatedAt = time.Now().Format("2006-01-02 15:04:05")
-	if err := a.state.SaveWorkspace(ws); err != nil {
+	if err := a.saveWorkspace(ws); err != nil {
 		return GradingRunOutput{}, err
 	}
 	return GradingRunOutput{Workspace: ws, Summary: summary}, runErr
@@ -302,7 +313,7 @@ func (a *App) OverrideVerdict(questionID string, verdict string) (GradingRunOutp
 		return GradingRunOutput{}, errors.New("未找到对应题目的批改记录。")
 	}
 	ws.UpdatedAt = time.Now().Format("2006-01-02 15:04:05")
-	if err := a.state.SaveWorkspace(ws); err != nil {
+	if err := a.saveWorkspace(ws); err != nil {
 		return GradingRunOutput{}, err
 	}
 	return GradingRunOutput{Workspace: ws, Summary: grading.SummarizeResults(ws.Results)}, nil

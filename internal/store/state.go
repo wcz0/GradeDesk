@@ -134,6 +134,25 @@ func (s *LocalStateStore) LoadWorkspace() WorkspaceState {
 		return ws
 	}
 	_ = json.Unmarshal(raw, &ws)
+	return normalizeWorkspace(ws)
+}
+
+// SaveWorkspace 原子保存当前工作区状态。
+func (s *LocalStateStore) SaveWorkspace(ws WorkspaceState) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	data, err := json.MarshalIndent(ws, "", "  ")
+	if err != nil {
+		return err
+	}
+	return atomicWriteWithMode(s.workspacePath, data, 0o600)
+}
+
+// normalizeWorkspace 补齐工作区默认字段，供当前工作区与项目文件恢复共用。
+func normalizeWorkspace(ws WorkspaceState) WorkspaceState {
+	if ws.Title == "" {
+		ws.Title = DefaultWorkspace().Title
+	}
 	if ws.Paper.WidthMM <= 0 || ws.Paper.HeightMM <= 0 {
 		ws.Paper = domain.PaperSize{WidthMM: 210, HeightMM: 297}
 	}
@@ -150,17 +169,6 @@ func (s *LocalStateStore) LoadWorkspace() WorkspaceState {
 		ws.Sheets = []SheetState{}
 	}
 	return ws
-}
-
-// SaveWorkspace 原子保存当前工作区状态。
-func (s *LocalStateStore) SaveWorkspace(ws WorkspaceState) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	data, err := json.MarshalIndent(ws, "", "  ")
-	if err != nil {
-		return err
-	}
-	return atomicWriteWithMode(s.workspacePath, data, 0o600)
 }
 
 func atomicWriteWithMode(path string, data []byte, mode os.FileMode) error {

@@ -4,6 +4,9 @@ export interface SystemInfo {
   display_name: string;
   data_dir: string;
   mode: string;
+  os: string;
+  arch: string;
+  hostname: string;
 }
 
 export interface SubjectPack {
@@ -145,6 +148,8 @@ export interface WorkspaceState {
   questions: Question[];
   results: QuestionResult[];
   sheets: SheetPage[];
+  papers?: PaperState[];
+  grading_mode?: string;
   last_run_mode: string;
   updated_at: string;
 }
@@ -160,6 +165,54 @@ export interface SheetPage {
   width: number;
   height: number;
   bytes: number;
+}
+
+export type GradingMode = 'fast' | 'accurate' | 'economy';
+
+export interface PaperPageState {
+  path: string;
+  name: string;
+  width: number;
+  height: number;
+  bytes: number;
+  ink_coverage: number;
+  blank: boolean;
+}
+
+export interface PaperState {
+  id: string;
+  label: string;
+  student_id?: string;
+  student_name?: string;
+  student_no?: string;
+  header_text?: string;
+  match_status?: string;
+  match_score?: number;
+  match_reason?: string;
+  match_candidates?: string[];
+  pages: PaperPageState[];
+  excluded: boolean;
+  exclude_reason?: string;
+  status: string;
+  error?: string;
+  summary?: BatchSummary;
+  results?: QuestionResult[];
+  updated_at?: string;
+}
+
+export interface GradingTaskState {
+  running: boolean;
+  mode?: string;
+  total: number;
+  completed: number;
+  failed: number;
+  cancelled: number;
+  active?: string;
+  percent: number;
+  cancel_requested?: boolean;
+  started_at?: string;
+  finished_at?: string;
+  message?: string;
 }
 
 export interface GradingRunOutput {
@@ -214,4 +267,32 @@ export interface ErrorLogEntry {
   source: string;
   message: string;
   stack?: string;
+}
+
+export interface ProjectDraftInfo {
+  available: boolean;
+  title: string;
+  updated_at: string;
+  question_count: number;
+  sheet_count: number;
+}
+
+export interface ProjectRecentInfo {
+  path: string;
+  name: string;
+  updated_at: string;
+  missing: boolean;
+}
+
+export interface ProjectHomeState {
+  project_path: string;
+  project_name: string;
+  dirty: boolean;
+  draft: ProjectDraftInfo;
+  recent_projects: ProjectRecentInfo[];
+  workspace_title: string;
+  paper: PaperSize;
+  question_count: number;
+  sheet_count: number;
+  updated_at: string;
 }

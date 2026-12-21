@@ -88,7 +88,7 @@ func (a *App) SaveQuestions(questions []domain.Question) (store.WorkspaceState, 
 		ws.Results = kept
 	}
 	ws.UpdatedAt = time.Now().Format("2006-01-02 15:04:05")
-	if err := a.state.SaveWorkspace(ws); err != nil {
+	if err := a.saveWorkspace(ws); err != nil {
 		return store.WorkspaceState{}, err
 	}
 	return ws, nil

@@ -8,14 +8,14 @@ import { CalibrationView } from './views/CalibrationView';
 import { ClassroomView } from './views/ClassroomView';
 import { GradingView } from './views/GradingView';
 import { ModelsView } from './views/ModelsView';
-import { OverviewView } from './views/OverviewView';
+import { HomeView } from './views/HomeView';
 import { Step1SetupView } from './views/Step1SetupView';
 import { Step2AnswersView } from './views/Step2AnswersView';
 import { SubjectsView } from './views/SubjectsView';
 import { UploadView } from './views/UploadView';
 
 const NAV_ITEMS = [
-  { id: 'overview', label: '开始使用', icon: Home },
+  { id: 'overview', label: '首页 · 项目', icon: Home },
   { id: 'setup', label: '第 1 步 · 试卷底图', icon: Images },
   { id: 'answers', label: '第 2 步 · 题框与答案', icon: FileCheck2 },
   { id: 'grading', label: '批改与快刷', icon: CheckSquare },
@@ -27,7 +27,7 @@ const NAV_ITEMS = [
 ] as const;
 
 export default function App() {
-  const [tab, setTab] = useState<string>('grading');
+  const [tab, setTab] = useState<string>('overview');
   const [info, setInfo] = useState<SystemInfo | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -163,7 +163,7 @@ export default function App() {
 
       <main className="min-w-0 flex-1 overflow-y-auto p-6 lg:p-8">
         <div className="mx-auto max-w-5xl">
-          {tab === 'overview' && <OverviewView info={info} onNavigate={setTab} />}
+          {tab === 'overview' && <HomeView info={info} onNavigate={setTab} onNotify={notify} />}
           {tab === 'setup' && <Step1SetupView onNotify={notify} />}
           {tab === 'answers' && <Step2AnswersView onNotify={notify} />}
           {tab === 'grading' && <GradingView onNotify={notify} />}
