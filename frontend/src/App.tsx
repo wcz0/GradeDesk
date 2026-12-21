@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BookOpenCheck, Bug, CheckSquare, Home, Printer, RefreshCw, Smartphone, Sparkles, Users } from 'lucide-react';
+import { BookOpenCheck, Bug, CheckSquare, Home, Images, Printer, RefreshCw, Smartphone, Sparkles, Users } from 'lucide-react';
 import { backend } from './api';
 import { CrashReportModal } from './components/CrashReportModal';
 import { UpdateModal, WhatsNewModal } from './components/UpdateModal';
@@ -9,11 +9,13 @@ import { ClassroomView } from './views/ClassroomView';
 import { GradingView } from './views/GradingView';
 import { ModelsView } from './views/ModelsView';
 import { OverviewView } from './views/OverviewView';
+import { Step1SetupView } from './views/Step1SetupView';
 import { SubjectsView } from './views/SubjectsView';
 import { UploadView } from './views/UploadView';
 
 const NAV_ITEMS = [
   { id: 'overview', label: '开始使用', icon: Home },
+  { id: 'setup', label: '第 1 步 · 试卷底图', icon: Images },
   { id: 'grading', label: '批改与快刷', icon: CheckSquare },
   { id: 'upload', label: '手机传卷', icon: Smartphone },
   { id: 'classroom', label: '班级名单', icon: Users },
@@ -160,6 +162,7 @@ export default function App() {
       <main className="min-w-0 flex-1 overflow-y-auto p-6 lg:p-8">
         <div className="mx-auto max-w-5xl">
           {tab === 'overview' && <OverviewView info={info} onNavigate={setTab} />}
+          {tab === 'setup' && <Step1SetupView onNotify={notify} />}
           {tab === 'grading' && <GradingView onNotify={notify} />}
           {tab === 'upload' && <UploadView onNotify={notify} />}
           {tab === 'subjects' && <SubjectsView onNotify={notify} />}

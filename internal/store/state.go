@@ -39,7 +39,19 @@ func DefaultModelConfig() ModelConfig {
 	}
 }
 
-// WorkspaceState 保存当前正在批改的一批作业闭环状态（题目、批改结果、套印参数、校准偏移）。
+// SheetState 描述第 1 步导入的一页试卷底图、教师参考卷或示范卡。
+type SheetState struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Kind     string `json:"kind"`     // base | teacher | sample
+	Path     string `json:"path"`     // 应用数据目录内的规范化图片路径
+	Rotation int    `json:"rotation"` // 累计顺时针旋转角度（0/90/180/270）
+	Width    int    `json:"width"`
+	Height   int    `json:"height"`
+	Bytes    int64  `json:"bytes"`
+}
+
+// WorkspaceState 保存当前正在批改的一批作业闭环状态（题目、批改结果、套印参数、校准偏移、底图页面）。
 type WorkspaceState struct {
 	Title       string                   `json:"title"`
 	SubjectName string                   `json:"subject_name"`
@@ -47,6 +59,7 @@ type WorkspaceState struct {
 	CalShifts   []float64                `json:"cal_shifts"`
 	Questions   []domain.Question        `json:"questions"`
 	Results     []grading.QuestionResult `json:"results"`
+	Sheets      []SheetState             `json:"sheets"`
 	LastRunMode string                   `json:"last_run_mode"` // "" | "live" | "demo"
 	UpdatedAt   string                   `json:"updated_at"`
 }
@@ -59,6 +72,7 @@ func DefaultWorkspace() WorkspaceState {
 		CalShifts: []float64{0, 0, 0, 0},
 		Questions: []domain.Question{},
 		Results:   []grading.QuestionResult{},
+		Sheets:    []SheetState{},
 	}
 }
 
@@ -131,6 +145,9 @@ func (s *LocalStateStore) LoadWorkspace() WorkspaceState {
 	}
 	if ws.Results == nil {
 		ws.Results = []grading.QuestionResult{}
+	}
+	if ws.Sheets == nil {
+		ws.Sheets = []SheetState{}
 	}
 	return ws
 }

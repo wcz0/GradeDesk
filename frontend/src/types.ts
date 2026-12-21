@@ -139,8 +139,22 @@ export interface WorkspaceState {
   cal_shifts: number[];
   questions: Question[];
   results: QuestionResult[];
+  sheets: SheetPage[];
   last_run_mode: string;
   updated_at: string;
+}
+
+export type SheetKind = 'base' | 'teacher' | 'sample';
+
+export interface SheetPage {
+  id: string;
+  name: string;
+  kind: SheetKind | string;
+  path: string;
+  rotation: number;
+  width: number;
+  height: number;
+  bytes: number;
 }
 
 export interface GradingRunOutput {

@@ -24,6 +24,14 @@ interface WailsAppBridge {
   GetWorkspace(): Promise<WorkspaceState>;
   SaveWorkspace(ws: WorkspaceState): Promise<WorkspaceState>;
   LoadSampleAssignment(): Promise<WorkspaceState>;
+  PickSheetFiles(): Promise<string[]>;
+  ImportSheetFiles(paths: string[], kind: string): Promise<WorkspaceState>;
+  ReadLocalPDFBase64(path: string): Promise<string>;
+  SaveSheetPageImage(dataUrl: string, name: string, kind: string): Promise<WorkspaceState>;
+  GetSheetPagePreview(id: string, maxEdge: number): Promise<string>;
+  RotateSheetPage(id: string, quarterTurns: number): Promise<WorkspaceState>;
+  DeleteSheetPage(id: string): Promise<WorkspaceState>;
+  ReorderSheetPages(ids: string[]): Promise<WorkspaceState>;
   RunDemoGrading(): Promise<GradingRunOutput>;
   RunLiveGrading(imagePath: string): Promise<GradingRunOutput>;
   OverrideVerdict(questionID: string, verdict: string): Promise<GradingRunOutput>;
@@ -86,6 +94,15 @@ export const backend = {
   getWorkspace: () => bridge().GetWorkspace(),
   saveWorkspace: (ws: WorkspaceState) => bridge().SaveWorkspace(ws),
   loadSampleAssignment: () => bridge().LoadSampleAssignment(),
+  pickSheetFiles: () => bridge().PickSheetFiles(),
+  importSheetFiles: (paths: string[], kind: string) => bridge().ImportSheetFiles(paths, kind),
+  readLocalPDFBase64: (path: string) => bridge().ReadLocalPDFBase64(path),
+  saveSheetPageImage: (dataUrl: string, name: string, kind: string) =>
+    bridge().SaveSheetPageImage(dataUrl, name, kind),
+  getSheetPagePreview: (id: string, maxEdge: number) => bridge().GetSheetPagePreview(id, maxEdge),
+  rotateSheetPage: (id: string, quarterTurns: number) => bridge().RotateSheetPage(id, quarterTurns),
+  deleteSheetPage: (id: string) => bridge().DeleteSheetPage(id),
+  reorderSheetPages: (ids: string[]) => bridge().ReorderSheetPages(ids),
   runDemoGrading: () => bridge().RunDemoGrading(),
   runLiveGrading: (imagePath: string) => bridge().RunLiveGrading(imagePath),
   overrideVerdict: (questionID: string, verdict: string) => bridge().OverrideVerdict(questionID, verdict),
