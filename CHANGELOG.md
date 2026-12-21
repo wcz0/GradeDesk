@@ -2,7 +2,13 @@
 
 以下记录 `feat/go-wails-rewrite` 分支的 Go + Wails 重构进展。原版历史版本（`v2.0` / `v3.0.0-alpha.7`）见 `main` 分支。
 
-## 3.0.0-alpha.7-go.6（未发布）
+## 3.0.0-alpha.7-go.7（未发布）
+
+- 新增检查更新与自动更新模块 `internal/updater`：以 GitHub Releases（`wcz0/GradeDesk`）最新正式发布为版本源，支持语义化版本对比、按系统架构匹配附件（直跑二进制或 `.zip`）、HTTPS 与可选 SHA-256 摘要校验、跨平台自替换重启（Windows 独立替换脚本 + macOS/Linux 原子重命名）。
+- 更新重启后自动弹出「本次更新内容」对话框（仅展示一次）。
+- 侧边栏左下角新增 **「检查更新」** 按钮，并新增 `UpdateModal` 与 `WhatsNewModal` 弹窗组件。
+
+## 3.0.0-alpha.7-go.6
 
 - 完善 5 步业务闭环：新增本机模型配置与作业工作区持久化（`internal/store/state.go`，0600 权限原子保存）、匿名示范卷与离线试批（`internal/grading/sample.go`）、真实模型批量批改接入（`RunLiveGrading`）、教师快刷改判（支持 `1/2/3/4` 快捷键）与矢量红笔套印 PDF 一键导出（`ExportOverlayPDF`）。
 - 新增 **「批改与快刷」** 视图（`frontend/src/views/GradingView.tsx`），并将 **「模型设置」** 升级为可保存、可测连通性、支持快捷套用服务商与预算熔断设置的完整配置页。

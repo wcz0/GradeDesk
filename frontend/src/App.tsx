@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { BookOpenCheck, CheckSquare, Home, Printer, Smartphone, Sparkles, Users } from 'lucide-react';
+import { BookOpenCheck, CheckSquare, Home, Printer, RefreshCw, Smartphone, Sparkles, Users } from 'lucide-react';
 import { backend } from './api';
-import type { SystemInfo } from './types';
+import { UpdateModal, WhatsNewModal } from './components/UpdateModal';
+import type { PendingUpdateNotes, SystemInfo, UpdateCheckResult } from './types';
 import { CalibrationView } from './views/CalibrationView';
 import { ClassroomView } from './views/ClassroomView';
 import { GradingView } from './views/GradingView';
@@ -25,6 +26,13 @@ export default function App() {
   const [info, setInfo] = useState<SystemInfo | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
+  const [updateOpen, setUpdateOpen] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [applyingUpdate, setApplyingUpdate] = useState(false);
+  const [updateError, setUpdateError] = useState<string | null>(null);
+  const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null);
+  const [whatsNew, setWhatsNew] = useState<PendingUpdateNotes | null>(null);
+
   const notify = (msg: string) => setToast(msg);
 
   useEffect(() => {
@@ -36,7 +44,36 @@ export default function App() {
   useEffect(() => {
     if (!backend.isReady()) return;
     void backend.getSystemInfo().then(setInfo).catch((e) => notify(String(e)));
+    // 更新重启后首次打开自动弹出「本次更新内容」。
+    void backend.consumePendingUpdateNotes().then((notes) => {
+      if (notes) setWhatsNew(notes);
+    }).catch(() => {});
   }, []);
+
+  async function handleCheckUpdate() {
+    setUpdateOpen(true);
+    setCheckingUpdate(true);
+    setUpdateError(null);
+    try {
+      const res = await backend.checkForUpdate();
+      setUpdateResult(res);
+    } catch (e) {
+      setUpdateError(String(e));
+    } finally {
+      setCheckingUpdate(false);
+    }
+  }
+
+  async function handleApplyUpdate() {
+    setApplyingUpdate(true);
+    setUpdateError(null);
+    try {
+      await backend.applyUpdate();
+    } catch (e) {
+      setUpdateError(String(e));
+      setApplyingUpdate(false);
+    }
+  }
 
   return (
     <div className="flex min-h-screen bg-slate-50 text-slate-900">
@@ -64,9 +101,17 @@ export default function App() {
           })}
         </nav>
 
-        <div className="rounded-xl bg-slate-50 p-3 text-[11px] leading-relaxed text-slate-500">
-          快捷键：1 对 · 2 错
-          <br />3 空 · 4 半对
+        <div className="space-y-2">
+          <button
+            onClick={() => void handleCheckUpdate()}
+            className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 transition hover:border-teal-300 hover:text-teal-800"
+          >
+            <RefreshCw className="h-3.5 w-3.5" /> 检查更新
+          </button>
+          <div className="rounded-xl bg-slate-50 p-3 text-[11px] leading-relaxed text-slate-500">
+            快捷键：1 对 · 2 错
+            <br />3 空 · 4 半对
+          </div>
         </div>
       </aside>
 
@@ -81,6 +126,19 @@ export default function App() {
           {tab === 'calibration' && <CalibrationView onNotify={notify} />}
         </div>
       </main>
+
+      <UpdateModal
+        open={updateOpen}
+        checking={checkingUpdate}
+        updating={applyingUpdate}
+        error={updateError}
+        result={updateResult}
+        onClose={() => setUpdateOpen(false)}
+        onRecheck={() => void handleCheckUpdate()}
+        onApply={() => void handleApplyUpdate()}
+      />
+
+      <WhatsNewModal notes={whatsNew} onClose={() => setWhatsNew(null)} />
 
       {toast && (
         <div className="fixed bottom-5 right-5 z-50 max-w-md rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-medium text-white shadow-lg">

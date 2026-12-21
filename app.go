@@ -15,6 +15,8 @@ import (
 	"sync"
 	"time"
 
+	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
+
 	"github.com/wcz0/gradedesk/internal/classroom"
 	"github.com/wcz0/gradedesk/internal/domain"
 	"github.com/wcz0/gradedesk/internal/grading"
@@ -24,6 +26,7 @@ import (
 	"github.com/wcz0/gradedesk/internal/printcal"
 	"github.com/wcz0/gradedesk/internal/store"
 	"github.com/wcz0/gradedesk/internal/subjects"
+	"github.com/wcz0/gradedesk/internal/updater"
 	"github.com/wcz0/gradedesk/internal/version"
 	"github.com/wcz0/gradedesk/internal/vision"
 )
@@ -511,6 +514,70 @@ func (a *App) ValidateLLMEndpoint(rawURL string) (string, error) {
 func (a *App) CheckDeprecatedModel(modelID string) DeprecatedModelCheck {
 	notice, ok := llm.CheckDeprecatedModel(modelID)
 	return DeprecatedModelCheck{Deprecated: ok, Notice: notice}
+}
+
+// ── 检查更新与自动更新（GitHub Releases） ──
+
+// CheckForUpdate 查询 GitHub 发布页是否存在新版本。
+func (a *App) CheckForUpdate() (updater.CheckResult, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	return updater.NewClient().Check(ctx, version.AppVersion)
+}
+
+// ApplyUpdate 下载最新匹配的安装包、校验完整性、写入更新内容记录并在重启后自动展示。
+func (a *App) ApplyUpdate() error {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	client := updater.NewClient()
+	check, err := client.Check(ctx, version.AppVersion)
+	if err != nil {
+		return err
+	}
+	if !check.HasUpdate {
+		return errors.New("当前已是最新版本。")
+	}
+	if check.Asset == nil {
+		return errors.New("最新版本暂未提供当前系统的自动更新包，请前往 GitHub 发布页手动下载。")
+	}
+	bin, err := client.DownloadAndExtract(ctx, *check.Asset, false)
+	if err != nil {
+		return err
+	}
+	if err := updater.SavePendingNotes(a.dataDir, updater.PendingNotes{
+		Version:   check.LatestVersion,
+		Name:      check.ReleaseName,
+		Body:      check.ReleaseNotes,
+		HTMLURL:   check.HTMLURL,
+		UpdatedAt: time.Now().Format("2006-01-02 15:04:05"),
+	}); err != nil {
+		return err
+	}
+	if err := updater.ApplyAndScheduleRestart(bin); err != nil {
+		return err
+	}
+	if a.ctx != nil {
+		go func() {
+			time.Sleep(250 * time.Millisecond)
+			wailsruntime.Quit(a.ctx)
+		}()
+	}
+	return nil
+}
+
+// ConsumePendingUpdateNotes 读取并清除更新完成后首次打开待展示的新版本说明。
+func (a *App) ConsumePendingUpdateNotes() *updater.PendingNotes {
+	return updater.ConsumePendingNotes(a.dataDir)
+}
+
+// OpenExternalURL 在系统默认浏览器中打开安全的 HTTPS 链接。
+func (a *App) OpenExternalURL(rawURL string) {
+	if !strings.HasPrefix(strings.ToLower(strings.TrimSpace(rawURL)), "https://") {
+		return
+	}
+	if a.ctx != nil {
+		wailsruntime.BrowserOpenURL(a.ctx, rawURL)
+	}
 }
 
 // ── 局域网手机采集 ──

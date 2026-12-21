@@ -7,10 +7,12 @@ import type {
   MobileUploadStatus,
   ModelConfig,
   PaperSize,
+  PendingUpdateNotes,
   ProviderSpec,
   Student,
   SubjectPack,
   SystemInfo,
+  UpdateCheckResult,
   WorkspaceState,
 } from './types';
 
@@ -42,6 +44,10 @@ interface WailsAppBridge {
   StartMobileUpload(): Promise<MobileUploadStatus>;
   StopMobileUpload(): Promise<void>;
   GetMobileUploadStatus(): Promise<MobileUploadStatus>;
+  CheckForUpdate(): Promise<UpdateCheckResult>;
+  ApplyUpdate(): Promise<void>;
+  ConsumePendingUpdateNotes(): Promise<PendingUpdateNotes | null>;
+  OpenExternalURL(rawURL: string): Promise<void>;
 }
 
 declare global {
@@ -93,4 +99,8 @@ export const backend = {
   startMobileUpload: () => bridge().StartMobileUpload(),
   stopMobileUpload: () => bridge().StopMobileUpload(),
   getMobileUploadStatus: () => bridge().GetMobileUploadStatus(),
+  checkForUpdate: () => bridge().CheckForUpdate(),
+  applyUpdate: () => bridge().ApplyUpdate(),
+  consumePendingUpdateNotes: () => bridge().ConsumePendingUpdateNotes(),
+  openExternalURL: (rawURL: string) => bridge().OpenExternalURL(rawURL),
 };

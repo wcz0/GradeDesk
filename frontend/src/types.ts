@@ -142,3 +142,30 @@ export interface GradingRunOutput {
   workspace: WorkspaceState;
   summary: BatchSummary;
 }
+
+export interface ReleaseAsset {
+  name: string;
+  browser_download_url: string;
+  size: number;
+  digest?: string;
+}
+
+export interface UpdateCheckResult {
+  current_version: string;
+  latest_version: string;
+  has_update: boolean;
+  can_auto_update: boolean;
+  release_name: string;
+  release_notes: string;
+  html_url: string;
+  published_at: string;
+  asset?: ReleaseAsset;
+}
+
+export interface PendingUpdateNotes {
+  version: string;
+  name: string;
+  body: string;
+  html_url: string;
+  updated_at: string;
+}
