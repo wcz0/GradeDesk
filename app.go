@@ -6,6 +6,7 @@ import (
 
 	"github.com/wcz0/gradedesk/internal/domain"
 	"github.com/wcz0/gradedesk/internal/llm"
+	"github.com/wcz0/gradedesk/internal/pdf"
 	"github.com/wcz0/gradedesk/internal/printcal"
 	"github.com/wcz0/gradedesk/internal/store"
 	"github.com/wcz0/gradedesk/internal/subjects"
@@ -94,4 +95,17 @@ func (a *App) ListLLMProviders() []llm.ProviderSpec {
 // ValidateLLMEndpoint 校验模型接口 HTTPS/回环 URL 安全规范。
 func (a *App) ValidateLLMEndpoint(rawURL string) (string, error) {
 	return llm.NormalizeChatCompletionsURL(rawURL)
+}
+
+// ExportCalibrationSheetPDF 生成五点统一校准测试纸 PDF 并写入指定路径（默认数据目录下）。
+func (a *App) ExportCalibrationSheetPDF(paper domain.PaperSize, filename string) (string, error) {
+	if filename == "" {
+		filename = "calibration-sheet.pdf"
+	}
+	target := filepath.Join(a.dataDir, "prints", filepath.Base(filename))
+	data := pdf.WriteCalibrationSheetPDF(paper)
+	if err := pdf.WriteFile(target, data); err != nil {
+		return "", err
+	}
+	return target, nil
 }

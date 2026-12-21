@@ -2,7 +2,13 @@
 
 以下记录 `feat/go-wails-rewrite` 分支的 Go + Wails 重构进展。原版历史版本（`v2.0` / `v3.0.0-alpha.7`）见 `main` 分支。
 
-## 3.0.0-alpha.7-go.2（未发布）
+## 3.0.0-alpha.7-go.3（未发布）
+
+- 新增纯 Go 图像处理模块 `internal/vision`（零 OpenCV / 零 CGO，关联 `GDESK-5`）：灰度化、大津法阈值、双线性缩放/旋转/归一化裁图、精确 3×3 单应矩阵与透视拉正、光照阴影均衡、裁边墨迹风险检测（`InkNearCropEdge`）及低分辨率平移配准。
+- 新增纯 Go PDF 模块 `internal/pdf`（零外部 DLL/exe，关联 `GDESK-6`）：支持矢量红勾/红圈/红叉套印 PDF（强制 `/PrintScaling /None`、双面翻页偏好与 `Sheet-001` 标签）、五点统一校准测试纸、JPEG 封装电子卷及扫描版 PDF 内嵌 JPEG 抽取。
+- `app.go` 新增 `ExportCalibrationSheetPDF` 绑定方法。
+
+## 3.0.0-alpha.7-go.2
 
 - 移除本分支的全部旧版 Python / CustomTkinter / PyWebView2 / Tauri / FastAPI 代码与冗余中文文档，重构为标准 Go + Wails 根目录结构。
 - 文档文件名统一英文（`CHANGELOG.md`、`README.md`、`CONTRIBUTING.md`、`SECURITY.md`、`AGENTS.md`）。

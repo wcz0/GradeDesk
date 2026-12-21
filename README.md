@@ -16,9 +16,11 @@ GradeDesk/
 ├── internal/
 │   ├── domain/            # 强类型领域模型（兼容上游 v2 项目快照）
 │   ├── llm/               # 多厂商模型目录、URL 校验、Key 池、预算熔断、缓存与客户端
+│   ├── pdf/               # 纯 Go 矢量套印 PDF、五点校准测试纸与扫描 JPEG 抽取
 │   ├── printcal/          # 4/6 参数物理套印校准逆变换与靶点/原纸编号解析
 │   ├── store/             # 纯 Go SQLite（modernc.org/sqlite）班级库与原子项目存储
 │   ├── subjects/          # 纯数据学科评分规则包（schema=1）校验与内置预设
+│   ├── vision/            # 纯 Go 透视拉正、光照均衡、裁边墨迹风险检测与平移配准
 │   └── version/           # 单一版本信息源
 ├── subjects/              # 示例学科规则包 JSON
 ├── CHANGELOG.md           # 更新日志
