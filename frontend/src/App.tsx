@@ -110,7 +110,7 @@ export default function App() {
     <div className="flex min-h-screen bg-slate-50 text-slate-900">
       <aside className="flex w-52 shrink-0 flex-col border-r border-slate-200 bg-white p-4">
         <div className="mb-6 px-2">
-          <h1 className="text-lg font-bold tracking-tight text-teal-800">纸羽 · GradeDesk</h1>
+          <h1 className="text-lg font-bold tracking-tight text-teal-800">纸羽 · GradeDesk-go</h1>
           <p className="mt-0.5 text-[11px] text-slate-400">{info?.version ?? ''}</p>
         </div>
 

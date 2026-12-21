@@ -9,6 +9,7 @@
 - 模型批改请求对同一张试卷仅编码一次 base64 data URL，并在并发题组与复核请求间复用；手机上传改为流式写临时文件，上传页仅在服务运行时轮询并缓存二维码 Data URL。
 - 班级 SQLite 改为复用持久连接并启用 WAL、busy_timeout 与 synchronous=NORMAL，应用退出时关闭连接。
 - 对齐 CI 与发布工作流的 Go 版本（`go.mod` 声明 1.26，workflow 由 1.25 同步为 1.26）。
+- 界面左上角、窗口标题与概览页项目名统一为 `纸羽 · GradeDesk-go`，与打包应用名保持一致。
 - 本机默认数据目录改为 `GradeDesk-go`（Windows `%LOCALAPPDATA%\GradeDesk-go`，macOS/Linux 配置目录同步），避免与旧版原项目共用数据目录互相覆盖。
 - 局域网手机临时上传新增二维码生成与扫码展示（纯 Go `skip2/go-qrcode` 离线生成 PNG Data URL，无需外网）。
 - 打包应用名统一调整为 `GradeDesk-go`（Windows：`GradeDesk-go.exe`，macOS：`GradeDesk-go.app`，Linux：`GradeDesk-go`），版本号重置为 `0.1.0`，并同步更新 `ci.yml` 与 `release.yml` 发布产物命名。

@@ -30,7 +30,7 @@ export function OverviewView({ info, onNavigate }: Props) {
               Go + Wails 单一可执行文件架构
             </span>
             <h2 className="mt-3 text-xl font-semibold text-slate-900">
-              {info ? `${info.display_name} ${info.version}` : '纸羽 · GradeDesk'}
+              {info ? `${info.display_name} ${info.version}` : '纸羽 · GradeDesk-go'}
             </h2>
             <p className="mt-1 text-sm text-slate-500">
               基于上游 <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs">{info?.upstream_base ?? 'cd4caeb'}</code> 重构 ·
