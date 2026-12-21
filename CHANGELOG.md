@@ -2,7 +2,13 @@
 
 以下记录 `feat/go-wails-rewrite` 分支的 Go + Wails 重构进展。原版历史版本（`v2.0` / `v3.0.0-alpha.7`）见 `main` 分支。
 
-## 3.0.0-alpha.7-go.8（未发布）
+## 3.0.0-alpha.7-go.9（未发布）
+
+- 新增报错捕获与 GitHub Issue 反馈模块 `internal/crashlog`：自动捕获 Go `panic`、前端全局未捕获错误/Promise 异常与 React 渲染崩溃（`ErrorBoundary`），落盘本机 `logs/errors.log`（自动限制 512 KB）。
+- 内置自动脱敏（隐藏 `sk-...`、`Bearer` Token、`api_key` 及 Windows/macOS/Linux 用户名路径），支持复制脱敏报告或一键打开预填好的 GitHub Issue 页面（无内嵌 Token、不静默上传）。
+- 侧边栏新增 **「报错反馈」** 按钮（带未清空异常计数角标）及 `CrashReportModal` 弹窗。
+
+## 3.0.0-alpha.7-go.8
 
 - 移除冗余文件 `SECURITY.md`（数据与隐私说明已合并至 `README.md`）。
 - 新增模型视觉能力检测 `internal/llm/vision_probe.go`：支持内存生成 64×64 纯红 PNG 测试图实测模型识图能力，识别拒绝图片输入、纯文本模型与盲答情况。

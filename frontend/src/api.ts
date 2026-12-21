@@ -2,6 +2,7 @@ import type {
   CalPoint,
   Classroom,
   DeprecatedModelCheck,
+  ErrorLogEntry,
   GradingRunOutput,
   MatchResult,
   MobileUploadStatus,
@@ -50,6 +51,11 @@ interface WailsAppBridge {
   ApplyUpdate(): Promise<void>;
   ConsumePendingUpdateNotes(): Promise<PendingUpdateNotes | null>;
   OpenExternalURL(rawURL: string): Promise<void>;
+  ReportFrontendError(source: string, message: string, stack: string): Promise<ErrorLogEntry>;
+  ListErrorLogs(): Promise<ErrorLogEntry[]>;
+  ClearErrorLogs(): Promise<void>;
+  FormatErrorReport(userNote: string): Promise<string>;
+  OpenGitHubIssue(userNote: string): Promise<string>;
 }
 
 declare global {
@@ -106,4 +112,10 @@ export const backend = {
   applyUpdate: () => bridge().ApplyUpdate(),
   consumePendingUpdateNotes: () => bridge().ConsumePendingUpdateNotes(),
   openExternalURL: (rawURL: string) => bridge().OpenExternalURL(rawURL),
+  reportFrontendError: (source: string, message: string, stack: string) =>
+    bridge().ReportFrontendError(source, message, stack),
+  listErrorLogs: () => bridge().ListErrorLogs(),
+  clearErrorLogs: () => bridge().ClearErrorLogs(),
+  formatErrorReport: (userNote: string) => bridge().FormatErrorReport(userNote),
+  openGitHubIssue: (userNote: string) => bridge().OpenGitHubIssue(userNote),
 };

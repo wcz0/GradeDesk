@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { BookOpenCheck, CheckSquare, Home, Printer, RefreshCw, Smartphone, Sparkles, Users } from 'lucide-react';
+import { BookOpenCheck, Bug, CheckSquare, Home, Printer, RefreshCw, Smartphone, Sparkles, Users } from 'lucide-react';
 import { backend } from './api';
+import { CrashReportModal } from './components/CrashReportModal';
 import { UpdateModal, WhatsNewModal } from './components/UpdateModal';
 import type { PendingUpdateNotes, SystemInfo, UpdateCheckResult } from './types';
 import { CalibrationView } from './views/CalibrationView';
@@ -33,6 +34,9 @@ export default function App() {
   const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null);
   const [whatsNew, setWhatsNew] = useState<PendingUpdateNotes | null>(null);
 
+  const [crashOpen, setCrashOpen] = useState(false);
+  const [errorCount, setErrorCount] = useState(0);
+
   const notify = (msg: string) => setToast(msg);
 
   useEffect(() => {
@@ -41,10 +45,37 @@ export default function App() {
     return () => window.clearTimeout(t);
   }, [toast]);
 
+  // 注册前端全局未捕获异常监听，自动脱敏记录到本地日志。
+  useEffect(() => {
+    const onError = (event: ErrorEvent) => {
+      if (!backend.isReady()) return;
+      void backend
+        .reportFrontendError('frontend-error', event.message || '未知脚本错误', event.error?.stack || '')
+        .then(() => setErrorCount((n) => n + 1))
+        .catch(() => {});
+    };
+    const onRejection = (event: PromiseRejectionEvent) => {
+      if (!backend.isReady()) return;
+      const reason = event.reason;
+      const msg = reason instanceof Error ? reason.message : String(reason);
+      const stack = reason instanceof Error ? reason.stack || '' : '';
+      void backend
+        .reportFrontendError('frontend-rejection', msg, stack)
+        .then(() => setErrorCount((n) => n + 1))
+        .catch(() => {});
+    };
+    window.addEventListener('error', onError);
+    window.addEventListener('unhandledrejection', onRejection);
+    return () => {
+      window.removeEventListener('error', onError);
+      window.removeEventListener('unhandledrejection', onRejection);
+    };
+  }, []);
+
   useEffect(() => {
     if (!backend.isReady()) return;
     void backend.getSystemInfo().then(setInfo).catch((e) => notify(String(e)));
-    // 更新重启后首次打开自动弹出「本次更新内容」。
+    void backend.listErrorLogs().then((items) => setErrorCount(items.length)).catch(() => {});
     void backend.consumePendingUpdateNotes().then((notes) => {
       if (notes) setWhatsNew(notes);
     }).catch(() => {});
@@ -108,6 +139,17 @@ export default function App() {
           >
             <RefreshCw className="h-3.5 w-3.5" /> 检查更新
           </button>
+          <button
+            onClick={() => setCrashOpen(true)}
+            className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 transition hover:border-amber-300 hover:text-amber-800"
+          >
+            <Bug className="h-3.5 w-3.5" /> 报错反馈
+            {errorCount > 0 && (
+              <span className="rounded-full bg-rose-100 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700">
+                {errorCount}
+              </span>
+            )}
+          </button>
           <div className="rounded-xl bg-slate-50 p-3 text-[11px] leading-relaxed text-slate-500">
             快捷键：1 对 · 2 错
             <br />3 空 · 4 半对
@@ -139,6 +181,15 @@ export default function App() {
       />
 
       <WhatsNewModal notes={whatsNew} onClose={() => setWhatsNew(null)} />
+
+      <CrashReportModal
+        open={crashOpen}
+        onClose={() => {
+          setCrashOpen(false);
+          void backend.listErrorLogs().then((items) => setErrorCount(items.length)).catch(() => {});
+        }}
+        onNotify={notify}
+      />
 
       {toast && (
         <div className="fixed bottom-5 right-5 z-50 max-w-md rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-medium text-white shadow-lg">

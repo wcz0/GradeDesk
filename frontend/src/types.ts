@@ -178,3 +178,10 @@ export interface VisionProbeResult {
   elapsed_ms: number;
   message: string;
 }
+
+export interface ErrorLogEntry {
+  time: string;
+  source: string;
+  message: string;
+  stack?: string;
+}

@@ -18,6 +18,7 @@ import (
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"github.com/wcz0/gradedesk/internal/classroom"
+	"github.com/wcz0/gradedesk/internal/crashlog"
 	"github.com/wcz0/gradedesk/internal/domain"
 	"github.com/wcz0/gradedesk/internal/grading"
 	"github.com/wcz0/gradedesk/internal/llm"
@@ -38,6 +39,7 @@ type App struct {
 	classrooms *store.ClassRegister
 	prefs      *store.PrefStore
 	state      *store.LocalStateStore
+	crash      *crashlog.Recorder
 
 	mobileMu sync.Mutex
 	receiver *mobile.Receiver
@@ -86,6 +88,7 @@ func newAppWithDir(dir string) *App {
 		classrooms: store.NewClassRegister(filepath.Join(dir, "classrooms.sqlite3")),
 		prefs:      store.NewPrefStore(filepath.Join(dir, "preferences.json")),
 		state:      store.NewLocalStateStore(dir),
+		crash:      crashlog.NewRecorder(dir),
 	}
 }
 
@@ -611,6 +614,37 @@ func (a *App) OpenExternalURL(rawURL string) {
 	if a.ctx != nil {
 		wailsruntime.BrowserOpenURL(a.ctx, rawURL)
 	}
+}
+
+// ── 报错捕获与 GitHub Issue 反馈 ──
+
+// ReportFrontendError 记录前端捕获的全局错误或组件异常（自动脱敏）。
+func (a *App) ReportFrontendError(source, message, stack string) crashlog.Entry {
+	return a.crash.Record(source, message, stack)
+}
+
+// ListErrorLogs 返回最近的脱敏错误日志（最新在前）。
+func (a *App) ListErrorLogs() []crashlog.Entry {
+	return a.crash.List()
+}
+
+// ClearErrorLogs 清空内存与本机错误日志文件。
+func (a *App) ClearErrorLogs() error {
+	return a.crash.Clear()
+}
+
+// FormatErrorReport 生成可复制粘贴的 Markdown 脱敏报错摘要。
+func (a *App) FormatErrorReport(userNote string) string {
+	return a.crash.FormatReport(version.AppVersion, userNote)
+}
+
+// OpenGitHubIssue 生成预填脱敏日志的 GitHub Issue 链接并在默认浏览器打开。
+func (a *App) OpenGitHubIssue(userNote string) string {
+	issueURL := a.crash.BuildIssueURL(crashlog.DefaultRepo, version.AppVersion, userNote)
+	if a.ctx != nil {
+		wailsruntime.BrowserOpenURL(a.ctx, issueURL)
+	}
+	return issueURL
 }
 
 // ── 局域网手机采集 ──

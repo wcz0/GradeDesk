@@ -15,6 +15,7 @@ var assets embed.FS
 
 func main() {
 	app := NewApp()
+	defer app.crash.CapturePanic("main")
 	err := wails.Run(&options.App{
 		Title:     version.AppTitle,
 		Width:     1180,
