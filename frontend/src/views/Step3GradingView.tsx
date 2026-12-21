@@ -4,6 +4,7 @@ import {
   FolderOpen,
   Loader2,
   Play,
+  Plus,
   RotateCcw,
   Square,
   Trash2,
@@ -109,6 +110,11 @@ export function Step3GradingView({ onNotify }: { onNotify: (msg: string) => void
   const papers = useMemo(() => ws?.papers ?? [], [ws]);
   const mode: GradingMode = (ws?.grading_mode as GradingMode | undefined) ?? 'fast';
   const eligibleCount = papers.filter((p) => !p.excluded).length;
+  const latePapers = papers.filter((p) => p.late_submission);
+  const lateEligibleCount = latePapers.filter((p) => !p.excluded && p.status !== 'done').length;
+  const hasGradedBatch = papers.some(
+    (p) => !p.excluded && (p.status === 'done' || (p.results?.length ?? 0) > 0),
+  );
   const questionCount = ws?.questions?.length ?? 0;
 
   // 为试卷页面懒加载缩略图。
@@ -184,6 +190,34 @@ export function Step3GradingView({ onNotify }: { onNotify: (msg: string) => void
     }
   }
 
+  async function handleLateImport() {
+    if (busy || task.running) return;
+    let paths: string[] = [];
+    try {
+      paths = await backend.pickLatePaperFiles();
+    } catch (e) {
+      onNotify(String(e));
+      return;
+    }
+    if (!paths || paths.length === 0) return;
+    setBusy(true);
+    setProgressText('正在校验并追加补交学生卷（保留原有批改结果与打印记录）…');
+    try {
+      const next = await backend.appendLatePapers(paths);
+      setWs(next);
+      const lateCount = (next.papers ?? []).filter((p) => p.late_submission).length;
+      onNotify(
+        `已追加补交卷：当前批次共 ${next.papers?.length ?? 0} 份，其中补交 ${lateCount} 份，原有学生结果已保留`,
+      );
+    } catch (e) {
+      void backend.getWorkspace().then(setWs).catch(() => {});
+      onNotify(`追加补交卷失败：${String(e)}`);
+    } finally {
+      setBusy(false);
+      setProgressText(null);
+    }
+  }
+
   async function handleModeChange(next: GradingMode) {
     if (task.running || next === mode) return;
     await runAction(
@@ -214,6 +248,22 @@ export function Step3GradingView({ onNotify }: { onNotify: (msg: string) => void
         return updated;
       },
       '卷头自动配对失败',
+    );
+  }
+
+  async function handleAutoPairLate() {
+    if (!classID) {
+      onNotify('请先选择班级名单，再配对补交卷');
+      return;
+    }
+    await runAction(
+      async () => {
+        const updated = await backend.autoPairLatePaperHeaders(classID);
+        setWs(updated);
+        onNotify('已仅对补交卷完成卷头配对（原有学生配对与试卷顺序未改动）');
+        return updated;
+      },
+      '补交卷自动配对失败',
     );
   }
 
@@ -285,6 +335,20 @@ export function Step3GradingView({ onNotify }: { onNotify: (msg: string) => void
     }
   }
 
+  async function handleStartLate() {
+    if (busy || task.running) return;
+    setBusy(true);
+    try {
+      const start = await backend.startLateBatchGrading();
+      setTask(start);
+      onNotify(`已开始仅批改补交卷：${start.total} 份试卷（${modeLabel(start.mode)}模式）`);
+    } catch (e) {
+      onNotify(`无法开始补交批改：${String(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handleCancel() {
     try {
       const next = await backend.cancelGradingTask();
@@ -308,7 +372,7 @@ export function Step3GradingView({ onNotify }: { onNotify: (msg: string) => void
             <h2 className="mt-2 text-base font-semibold text-slate-900">整班扫描件导入、卷头配对与并发批改</h2>
             <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-500">
               支持整班多份学生卷连续导入（图片或扫描版 PDF）、正背交替双面拆分、空白页自动识别与废卷排除、卷头批量自动配对并按名单排序；
-              后台批改通过 Wails Events 实时推送进度，可随时取消，原始扫描文件不会被修改。
+              支持向已批改批次追加补交卷，仅对补交部分校验、配对与批改并保留原有结果与打印记录；后台批改通过 Wails Events 实时推送进度，可随时取消，原始扫描文件不会被修改。
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -322,6 +386,15 @@ export function Step3GradingView({ onNotify }: { onNotify: (msg: string) => void
               />
               正背交替双面
             </label>
+            <button
+              disabled={busy || task.running || !hasGradedBatch}
+              onClick={() => void handleLateImport()}
+              title="向已批改批次末尾追加补交学生卷：仅对补交部分校验、配对与批改，保留原有批改结果与打印记录"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-teal-200 bg-white px-3.5 py-2 text-xs font-medium text-teal-800 hover:bg-teal-50 disabled:opacity-50"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              追加补交卷
+            </button>
             <button
               disabled={busy || task.running}
               onClick={() => void handleImport()}
@@ -398,6 +471,15 @@ export function Step3GradingView({ onNotify }: { onNotify: (msg: string) => void
             >
               批量自动配对并排序
             </button>
+            {latePapers.length > 0 && (
+              <button
+                disabled={busy || task.running || !classID}
+                onClick={() => void handleAutoPairLate()}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+              >
+                仅配对补交卷（{latePapers.length} 份）
+              </button>
+            )}
           </div>
         </div>
 
@@ -410,6 +492,16 @@ export function Step3GradingView({ onNotify }: { onNotify: (msg: string) => void
             {task.running ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
             {task.running ? '整班批改进行中…' : `开始整班批改（${eligibleCount} 份）`}
           </button>
+          {latePapers.length > 0 && (
+            <button
+              disabled={busy || task.running || lateEligibleCount === 0 || questionCount === 0}
+              onClick={() => void handleStartLate()}
+              title="仅对尚未批改完成的补交卷调用模型：不重置、不覆盖原批次学生的结果与打印记录"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-teal-300 bg-teal-50 px-4 py-2 text-xs font-medium text-teal-800 hover:bg-teal-100 disabled:opacity-60"
+            >
+              <Play className="h-3.5 w-3.5" /> 仅批改补交卷（{lateEligibleCount} 份）
+            </button>
+          )}
           {task.running && (
             <button
               onClick={() => void handleCancel()}
@@ -421,7 +513,9 @@ export function Step3GradingView({ onNotify }: { onNotify: (msg: string) => void
           <span className="text-[11px] text-slate-400">
             {questionCount === 0
               ? '当前作业还没有题目，请先完成第 2 步题框与答案核对。'
-              : `当前作业共 ${questionCount} 题 · 待批改 ${eligibleCount} 份（已排除 ${papers.length - eligibleCount} 份）`}
+              : `当前作业共 ${questionCount} 题 · 待批改 ${eligibleCount} 份（已排除 ${papers.length - eligibleCount} 份）${
+                  latePapers.length > 0 ? ` · 补交 ${latePapers.length} 份（待批改 ${lateEligibleCount} 份）` : ''
+                }`}
           </span>
         </div>
 
@@ -511,6 +605,11 @@ export function Step3GradingView({ onNotify }: { onNotify: (msg: string) => void
                         <span className="truncate text-xs font-semibold text-slate-900" title={paper.label}>
                           {paper.label}
                         </span>
+                        {paper.late_submission && (
+                          <span className="rounded-full bg-teal-50 px-2 py-0.5 text-[11px] font-medium text-teal-700 ring-1 ring-teal-200">
+                            补交
+                          </span>
+                        )}
                         <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ${status.cls}`}>
                           {status.text}
                         </span>

@@ -52,14 +52,13 @@ type GradingTaskState struct {
 
 // ── 第 3 步：整班扫描件拆分、卷头配对与并发批改任务 ──
 
-// PickPaperFiles 打开系统原生文件选择对话框，一次选择整班学生试卷扫描件（图片或扫描版 PDF）。
-func (a *App) PickPaperFiles() ([]string, error) {
+func (a *App) pickPaperFiles(title string) ([]string, error) {
 	ctx := a.appContext()
 	if ctx == nil {
 		return nil, errors.New("窗口尚未就绪，暂时无法打开文件选择对话框。")
 	}
 	paths, err := wailsruntime.OpenMultipleFilesDialog(ctx, wailsruntime.OpenDialogOptions{
-		Title: "选择整班学生试卷扫描件（可多选图片或扫描版 PDF）",
+		Title: title,
 		Filters: []wailsruntime.FileFilter{
 			{DisplayName: "试卷扫描件 (*.pdf;*.jpg;*.jpeg;*.png)", Pattern: "*.pdf;*.jpg;*.jpeg;*.png"},
 			{DisplayName: "扫描版 PDF (*.pdf)", Pattern: "*.pdf"},
@@ -75,13 +74,21 @@ func (a *App) PickPaperFiles() ([]string, error) {
 	return paths, nil
 }
 
+// PickPaperFiles 打开系统原生文件选择对话框，一次选择整班学生试卷扫描件（图片或扫描版 PDF）。
+func (a *App) PickPaperFiles() ([]string, error) {
+	return a.pickPaperFiles("选择整班学生试卷扫描件（可多选图片或扫描版 PDF）")
+}
+
+// PickLatePaperFiles 打开系统原生文件选择对话框，仅选择补交学生试卷扫描件（用于追加到已批改批次）。
+func (a *App) PickLatePaperFiles() ([]string, error) {
+	return a.pickPaperFiles("选择补交学生试卷扫描件（仅补交学生卷，可多选图片或扫描版 PDF）")
+}
+
 // ImportPaperStack 导入整叠学生试卷扫描件（图片或内嵌 JPEG 的扫描版 PDF）。
 // duplex=true 时按扫描顺序每两页（正面/背面）拆分为同一学生的一份试卷；duplex=false 时每页单独成卷。
 // 页面会自动规范化并计算墨迹覆盖率，整份试卷均为空白页时自动标记排除（blank）；原始文件不会被修改。
-func (a *App) ImportPaperStack(paths []string, duplex bool) (store.WorkspaceState, error) {
-	if len(paths) == 0 {
-		return store.WorkspaceState{}, errors.New("未选择任何文件。")
-	}
+// loadPaperPages 读取并规范化一批图片或扫描版 PDF 为试卷页面；单个文件失败记入 failures 并继续处理其余文件。
+func (a *App) loadPaperPages(paths []string) ([]grading.PaperPageState, []string) {
 	var pages []grading.PaperPageState
 	var failures []string
 	for _, raw := range paths {
@@ -132,6 +139,17 @@ func (a *App) ImportPaperStack(paths []string, duplex bool) (store.WorkspaceStat
 		}
 		pages = append(pages, page)
 	}
+	return pages, failures
+}
+
+// ImportPaperStack 导入整叠学生试卷扫描件（图片或内嵌 JPEG 的扫描版 PDF）。
+// duplex=true 时按扫描顺序每两页（正面/背面）拆分为同一学生的一份试卷；duplex=false 时每页单独成卷。
+// 页面会自动规范化并计算墨迹覆盖率，整份试卷均为空白页时自动标记排除（blank）；原始文件不会被修改。
+func (a *App) ImportPaperStack(paths []string, duplex bool) (store.WorkspaceState, error) {
+	if len(paths) == 0 {
+		return store.WorkspaceState{}, errors.New("未选择任何文件。")
+	}
+	pages, failures := a.loadPaperPages(paths)
 	if len(pages) == 0 {
 		if len(failures) > 0 {
 			return store.WorkspaceState{}, errors.New(strings.Join(failures, "；"))
@@ -291,78 +309,111 @@ func (a *App) AssignPaperStudent(paperID, classID, studentID string) (store.Work
 	return ws, nil
 }
 
-// AutoPairPaperHeaders 按当前选中班级名单批量匹配所有试卷的卷头文字，并按名单顺序重排试卷。
-func (a *App) AutoPairPaperHeaders(classID string) (store.WorkspaceState, error) {
+// rosterForClass 返回指定班级的学生名单，供卷头配对复用。
+func (a *App) rosterForClass(classID string) ([]domain.Student, error) {
 	items, err := a.classrooms.List(true)
 	if err != nil {
-		return store.WorkspaceState{}, err
+		return nil, err
 	}
-	var roster []domain.Student
-	found := false
 	for _, c := range items {
 		if c.ID == classID {
-			roster = c.Students
-			found = true
-			break
+			return c.Students, nil
 		}
 	}
-	if !found {
-		return store.WorkspaceState{}, errors.New("未找到对应班级，请先在「班级名单」中创建班级。")
+	return nil, errors.New("未找到对应班级，请先在「班级名单」中创建班级。")
+}
+
+// applyRosterMatch 用一名学生的卷头文字与班级名单匹配，并写回试卷的配对字段。
+func applyRosterMatch(paper *grading.PaperState, roster []domain.Student) {
+	paper.MatchCandidates = nil
+	paper.MatchScore = 0
+	paper.MatchReason = ""
+	header := strings.TrimSpace(paper.HeaderText)
+	if header == "" {
+		paper.StudentID = ""
+		paper.StudentName = ""
+		paper.StudentNo = ""
+		paper.MatchStatus = ""
+		return
 	}
-	a.papersMu.Lock()
-	defer a.papersMu.Unlock()
-	ws := a.state.LoadWorkspace()
-	for i := range ws.Papers {
-		paper := &ws.Papers[i]
-		paper.MatchCandidates = nil
-		paper.MatchScore = 0
-		paper.MatchReason = ""
-		header := strings.TrimSpace(paper.HeaderText)
-		if header == "" {
-			paper.StudentID = ""
-			paper.StudentName = ""
-			paper.StudentNo = ""
-			paper.MatchStatus = ""
-			continue
-		}
-		res := classroom.MatchRoster(roster, header)
-		switch res.Status {
-		case classroom.MatchExact, classroom.MatchFuzzy:
-			if res.Student == nil {
-				paper.StudentID = ""
-				paper.StudentName = ""
-				paper.StudentNo = ""
-				paper.MatchStatus = string(classroom.MatchNone)
-				paper.MatchReason = res.Reason
-				continue
-			}
-			paper.StudentID = res.Student.ID
-			paper.StudentName = res.Student.Name
-			paper.StudentNo = res.Student.Number
-			paper.MatchStatus = string(res.Status)
-			paper.MatchScore = res.Score
-			paper.MatchReason = res.Reason
-		case classroom.MatchAmbiguous:
-			paper.StudentID = ""
-			paper.StudentName = ""
-			paper.StudentNo = ""
-			paper.MatchStatus = string(classroom.MatchAmbiguous)
-			paper.MatchScore = res.Score
-			paper.MatchReason = res.Reason
-			names := make([]string, 0, len(res.Candidates))
-			for _, cand := range res.Candidates {
-				names = append(names, cand.Name)
-			}
-			paper.MatchCandidates = names
-		default:
+	res := classroom.MatchRoster(roster, header)
+	switch res.Status {
+	case classroom.MatchExact, classroom.MatchFuzzy:
+		if res.Student == nil {
 			paper.StudentID = ""
 			paper.StudentName = ""
 			paper.StudentNo = ""
 			paper.MatchStatus = string(classroom.MatchNone)
 			paper.MatchReason = res.Reason
+			return
 		}
+		paper.StudentID = res.Student.ID
+		paper.StudentName = res.Student.Name
+		paper.StudentNo = res.Student.Number
+		paper.MatchStatus = string(res.Status)
+		paper.MatchScore = res.Score
+		paper.MatchReason = res.Reason
+	case classroom.MatchAmbiguous:
+		paper.StudentID = ""
+		paper.StudentName = ""
+		paper.StudentNo = ""
+		paper.MatchStatus = string(classroom.MatchAmbiguous)
+		paper.MatchScore = res.Score
+		paper.MatchReason = res.Reason
+		names := make([]string, 0, len(res.Candidates))
+		for _, cand := range res.Candidates {
+			names = append(names, cand.Name)
+		}
+		paper.MatchCandidates = names
+	default:
+		paper.StudentID = ""
+		paper.StudentName = ""
+		paper.StudentNo = ""
+		paper.MatchStatus = string(classroom.MatchNone)
+		paper.MatchReason = res.Reason
+	}
+}
+
+// AutoPairPaperHeaders 按当前选中班级名单批量匹配所有试卷的卷头文字，并按名单顺序重排试卷。
+func (a *App) AutoPairPaperHeaders(classID string) (store.WorkspaceState, error) {
+	roster, err := a.rosterForClass(classID)
+	if err != nil {
+		return store.WorkspaceState{}, err
+	}
+	a.papersMu.Lock()
+	defer a.papersMu.Unlock()
+	ws := a.state.LoadWorkspace()
+	for i := range ws.Papers {
+		applyRosterMatch(&ws.Papers[i], roster)
 	}
 	ws.Papers = grading.SortPapersByStudent(ws.Papers, roster)
+	ws.UpdatedAt = nowStamp()
+	if err := a.saveWorkspace(ws); err != nil {
+		return store.WorkspaceState{}, err
+	}
+	return ws, nil
+}
+
+// AutoPairLatePaperHeaders 仅对补交试卷执行卷头匹配：原有学生的配对结果与试卷顺序保持不变。
+func (a *App) AutoPairLatePaperHeaders(classID string) (store.WorkspaceState, error) {
+	roster, err := a.rosterForClass(classID)
+	if err != nil {
+		return store.WorkspaceState{}, err
+	}
+	a.papersMu.Lock()
+	defer a.papersMu.Unlock()
+	ws := a.state.LoadWorkspace()
+	matched := 0
+	for i := range ws.Papers {
+		if !ws.Papers[i].Late {
+			continue
+		}
+		applyRosterMatch(&ws.Papers[i], roster)
+		matched++
+	}
+	if matched == 0 {
+		return store.WorkspaceState{}, errors.New("当前批次还没有补交试卷，请先追加补交卷。")
+	}
 	ws.UpdatedAt = nowStamp()
 	if err := a.saveWorkspace(ws); err != nil {
 		return store.WorkspaceState{}, err
@@ -391,6 +442,113 @@ func (a *App) DeletePaper(paperID string) (store.WorkspaceState, error) {
 		if a.isOwnedPaperFile(page.Path) {
 			_ = os.Remove(page.Path)
 		}
+	}
+	return ws, nil
+}
+
+// removeOwnedPaperPages 删除应用数据目录 papers 子目录内的规范化页面文件（用于补交校验失败时回滚）。
+func (a *App) removeOwnedPaperPages(pages []grading.PaperPageState) {
+	for _, page := range pages {
+		if a.isOwnedPaperFile(page.Path) {
+			_ = os.Remove(page.Path)
+		}
+	}
+}
+
+// batchTemplatePageCount 推断当前批次每份试卷的模板页数（1 单面或 2 正背双面）：
+// 优先取第 1 步底图页数，缺失时回退到原批次试卷的实际页数。
+func batchTemplatePageCount(ws store.WorkspaceState) (int, error) {
+	base := 0
+	for _, s := range ws.Sheets {
+		if s.Kind == SheetKindBase {
+			base++
+		}
+	}
+	if base == 1 || base == 2 {
+		return base, nil
+	}
+	if base > 2 {
+		return 0, errors.New("当前批次模板页数不是 1 或 2 页，暂不支持追加补交卷。")
+	}
+	for i := range ws.Papers {
+		if ws.Papers[i].Excluded || ws.Papers[i].Late {
+			continue
+		}
+		if n := len(ws.Papers[i].Pages); n == 1 || n == 2 {
+			return n, nil
+		}
+	}
+	for i := range ws.Papers {
+		if n := len(ws.Papers[i].Pages); n == 1 || n == 2 {
+			return n, nil
+		}
+	}
+	return 0, errors.New("无法确定当前批次的模板页数，暂不支持追加补交卷。")
+}
+
+// AppendLatePapers 向已批改的作业批次末尾追加补交学生卷：保留原有学生的编号、配对、批改结果与打印记录，
+// 仅对补交部分执行模板页数校验、空白页识别与后续配对/批改。
+func (a *App) AppendLatePapers(paths []string) (store.WorkspaceState, error) {
+	if len(paths) == 0 {
+		return store.WorkspaceState{}, errors.New("未选择任何文件。")
+	}
+	pages, failures := a.loadPaperPages(paths)
+	if len(pages) == 0 {
+		if len(failures) > 0 {
+			return store.WorkspaceState{}, errors.New(strings.Join(failures, "；"))
+		}
+		return store.WorkspaceState{}, errors.New("没有可导入的补交试卷扫描页。")
+	}
+
+	a.papersMu.Lock()
+	ws := a.state.LoadWorkspace()
+	if len(ws.Questions) == 0 {
+		a.papersMu.Unlock()
+		a.removeOwnedPaperPages(pages)
+		return store.WorkspaceState{}, errors.New("当前作业没有题目，请先完成第 2 步题框与答案核对。")
+	}
+	graded := 0
+	for i := range ws.Papers {
+		if !ws.Papers[i].Excluded && (ws.Papers[i].Status == grading.PaperDone || len(ws.Papers[i].Results) > 0) {
+			graded++
+		}
+	}
+	if len(ws.Papers) == 0 || graded == 0 {
+		a.papersMu.Unlock()
+		a.removeOwnedPaperPages(pages)
+		return store.WorkspaceState{}, errors.New("当前批次尚未完成批改，请先完成整班批改后再追加补交卷。")
+	}
+	templatePages, err := batchTemplatePageCount(ws)
+	if err != nil {
+		a.papersMu.Unlock()
+		a.removeOwnedPaperPages(pages)
+		return store.WorkspaceState{}, err
+	}
+	if len(pages)%templatePages != 0 {
+		a.papersMu.Unlock()
+		a.removeOwnedPaperPages(pages)
+		return store.WorkspaceState{}, errors.New("补交卷页数与模板不符。双面请按正、背交替导入并保留空白背面。")
+	}
+
+	imported := grading.SplitPapers(pages, templatePages == 2, uuid.NewString)
+	existing := len(ws.Papers)
+	batchName := strings.TrimSpace(ws.Title)
+	if batchName == "" {
+		batchName = "当前批次"
+	}
+	for j := range imported {
+		imported[j].Late = true
+		imported[j].Label = fmt.Sprintf("%s / %03d · 补交", batchName, existing+j+1)
+	}
+	ws.Papers = append(ws.Papers, imported...)
+	ws.UpdatedAt = nowStamp()
+	saveErr := a.saveWorkspace(ws)
+	a.papersMu.Unlock()
+	if saveErr != nil {
+		return store.WorkspaceState{}, saveErr
+	}
+	if len(failures) > 0 {
+		return ws, errors.New(strings.Join(failures, "；"))
 	}
 	return ws, nil
 }
@@ -425,6 +583,16 @@ func (a *App) GetGradingTask() GradingTaskState {
 // StartBatchGrading 在后台并发批改所有未排除的学生试卷，并通过 Wails Events 实时推送进度。
 // 返回初始任务状态；进度事件为 grading:task，单份试卷完成事件为 grading:paper。
 func (a *App) StartBatchGrading() (GradingTaskState, error) {
+	return a.startBatchGrading(false)
+}
+
+// StartLateBatchGrading 仅对尚未批改完成的补交试卷执行并发批改：
+// 不重置、不覆盖原批次学生的状态、批改结果与打印记录，已完成的补交卷不会重复调用模型。
+func (a *App) StartLateBatchGrading() (GradingTaskState, error) {
+	return a.startBatchGrading(true)
+}
+
+func (a *App) startBatchGrading(lateOnly bool) (GradingTaskState, error) {
 	cfg := a.state.LoadModelConfig()
 	if _, err := llm.ValidateEndpointURL(cfg.BaseURL, "主批改模型"); err != nil {
 		return GradingTaskState{}, err
@@ -449,18 +617,34 @@ func (a *App) StartBatchGrading() (GradingTaskState, error) {
 		a.papersMu.Unlock()
 		return GradingTaskState{}, errors.New("当前作业没有题目，请先完成第 2 步题框与答案核对。")
 	}
-	eligible := 0
-	for i := range ws.Papers {
-		if ws.Papers[i].Excluded {
-			continue
+	jobIdxs := make([]int, 0, len(ws.Papers))
+	if lateOnly {
+		for i := range ws.Papers {
+			paper := &ws.Papers[i]
+			if !paper.Late || paper.Excluded || paper.Status == grading.PaperDone {
+				continue
+			}
+			paper.Status = grading.PaperPending
+			paper.Error = ""
+			jobIdxs = append(jobIdxs, i)
 		}
-		ws.Papers[i].Status = grading.PaperPending
-		ws.Papers[i].Error = ""
-		eligible++
-	}
-	if eligible == 0 {
-		a.papersMu.Unlock()
-		return GradingTaskState{}, errors.New("没有可批改的试卷：请先导入学生扫描件，或恢复被排除的试卷。")
+		if len(jobIdxs) == 0 {
+			a.papersMu.Unlock()
+			return GradingTaskState{}, errors.New("没有待批改的补交试卷：请先追加补交卷，或恢复被排除的补交卷。")
+		}
+	} else {
+		for i := range ws.Papers {
+			if ws.Papers[i].Excluded {
+				continue
+			}
+			ws.Papers[i].Status = grading.PaperPending
+			ws.Papers[i].Error = ""
+			jobIdxs = append(jobIdxs, i)
+		}
+		if len(jobIdxs) == 0 {
+			a.papersMu.Unlock()
+			return GradingTaskState{}, errors.New("没有可批改的试卷：请先导入学生扫描件，或恢复被排除的试卷。")
+		}
 	}
 	pack, packErr := a.resolveSubjectPack(ws.SubjectName)
 	if packErr != nil {
@@ -480,7 +664,7 @@ func (a *App) StartBatchGrading() (GradingTaskState, error) {
 	task := &GradingTaskState{
 		Running:   true,
 		Mode:      profile.Mode,
-		Total:     eligible,
+		Total:     len(jobIdxs),
 		StartedAt: nowStamp(),
 		Message:   "正在准备批改…",
 	}
@@ -496,7 +680,7 @@ func (a *App) StartBatchGrading() (GradingTaskState, error) {
 	a.batchMu.Unlock()
 
 	a.emitEvent(eventGradingTask, snapshot)
-	go a.runBatchGrading(ctx, profile, cfg, pack, ws, cancel)
+	go a.runBatchGrading(ctx, profile, cfg, pack, ws, jobIdxs, cancel)
 	return snapshot, nil
 }
 
@@ -658,16 +842,17 @@ func (a *App) runBatchGrading(
 	cfg store.ModelConfig,
 	pack *domain.SubjectPack,
 	ws store.WorkspaceState,
+	jobIdxs []int,
 	cancel context.CancelFunc,
 ) {
 	defer cancel()
 
-	var jobs []gradingJob
-	for i := range ws.Papers {
-		if ws.Papers[i].Excluded {
+	jobs := make([]gradingJob, 0, len(jobIdxs))
+	for _, idx := range jobIdxs {
+		if idx < 0 || idx >= len(ws.Papers) || ws.Papers[idx].Excluded {
 			continue
 		}
-		jobs = append(jobs, gradingJob{idx: i, paper: ws.Papers[i]})
+		jobs = append(jobs, gradingJob{idx: idx, paper: ws.Papers[idx]})
 	}
 	total := len(jobs)
 	counts := struct{ done, failed, cancelled int }{}
