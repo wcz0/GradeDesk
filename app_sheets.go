@@ -174,8 +174,8 @@ func (a *App) GetSheetPagePreview(id string, maxEdge int) (string, error) {
 	if maxEdge < 64 {
 		maxEdge = 64
 	}
-	if maxEdge > 1024 {
-		maxEdge = 1024
+	if maxEdge > 2048 {
+		maxEdge = 2048
 	}
 	b := img.Bounds()
 	w, h := b.Dx(), b.Dy()

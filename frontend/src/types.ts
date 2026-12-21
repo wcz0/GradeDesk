@@ -101,6 +101,8 @@ export interface ModelConfig {
   parallel_limit: number;
 }
 
+export type NormBox = [number, number, number, number];
+
 export interface Question {
   id: string;
   ordinal: number;
@@ -109,7 +111,10 @@ export interface Question {
   prompt?: string;
   answer?: string;
   rubric?: string;
-  mark_box?: [number, number, number, number];
+  layout_source?: string;
+  bbox?: NormBox;
+  mark_box?: NormBox;
+  confirmed?: boolean;
 }
 
 export type Verdict = 'correct' | 'partial' | 'incorrect' | 'needs_review' | 'blank';
@@ -160,6 +165,12 @@ export interface SheetPage {
 export interface GradingRunOutput {
   workspace: WorkspaceState;
   summary: BatchSummary;
+}
+
+export interface AIDraftResult {
+  questions: Question[];
+  model: string;
+  elapsed_ms: number;
 }
 
 export interface ReleaseAsset {

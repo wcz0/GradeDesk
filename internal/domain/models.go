@@ -31,6 +31,7 @@ type Question struct {
 	LayoutSource string          `json:"layout_source,omitempty"`
 	BBox         *NormBox        `json:"bbox,omitempty"`
 	MarkBox      *NormBox        `json:"mark_box,omitempty"`
+	Confirmed    bool            `json:"confirmed,omitempty"`
 	Extra        json.RawMessage `json:"-"`
 }
 

@@ -1,4 +1,5 @@
 import type {
+  AIDraftResult,
   CalPoint,
   Classroom,
   DeprecatedModelCheck,
@@ -10,6 +11,7 @@ import type {
   PaperSize,
   PendingUpdateNotes,
   ProviderSpec,
+  Question,
   Student,
   SubjectPack,
   SubjectPreset,
@@ -32,6 +34,8 @@ interface WailsAppBridge {
   RotateSheetPage(id: string, quarterTurns: number): Promise<WorkspaceState>;
   DeleteSheetPage(id: string): Promise<WorkspaceState>;
   ReorderSheetPages(ids: string[]): Promise<WorkspaceState>;
+  SaveQuestions(questions: Question[]): Promise<WorkspaceState>;
+  AIDraftQuestions(sheetID: string, pageNo: number): Promise<AIDraftResult>;
   RunDemoGrading(): Promise<GradingRunOutput>;
   RunLiveGrading(imagePath: string): Promise<GradingRunOutput>;
   OverrideVerdict(questionID: string, verdict: string): Promise<GradingRunOutput>;
@@ -103,6 +107,8 @@ export const backend = {
   rotateSheetPage: (id: string, quarterTurns: number) => bridge().RotateSheetPage(id, quarterTurns),
   deleteSheetPage: (id: string) => bridge().DeleteSheetPage(id),
   reorderSheetPages: (ids: string[]) => bridge().ReorderSheetPages(ids),
+  saveQuestions: (questions: Question[]) => bridge().SaveQuestions(questions),
+  aiDraftQuestions: (sheetID: string, pageNo: number) => bridge().AIDraftQuestions(sheetID, pageNo),
   runDemoGrading: () => bridge().RunDemoGrading(),
   runLiveGrading: (imagePath: string) => bridge().RunLiveGrading(imagePath),
   overrideVerdict: (questionID: string, verdict: string) => bridge().OverrideVerdict(questionID, verdict),
