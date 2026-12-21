@@ -48,6 +48,15 @@ type App struct {
 	mobileMu   sync.Mutex
 	receiver   *mobile.Receiver
 	receiverQR string
+
+	// papersMu 序列化整班试卷（第 3 步）相关的工作区读写。
+	papersMu sync.Mutex
+	// batchMu 保护后台整班批改任务状态与取消函数。
+	batchMu     sync.Mutex
+	batchTask   *GradingTaskState
+	batchCancel context.CancelFunc
+	// eventEmit 供测试注入事件发射器；为空时通过 Wails Events 推送。
+	eventEmit func(name string, data ...interface{})
 }
 
 // SystemInfo 返回当前 Go + Wails 运行时信息。
@@ -125,6 +134,7 @@ func (a *App) focusMainWindow() {
 }
 
 func (a *App) shutdown(_ context.Context) {
+	a.cancelBatchOnShutdown()
 	_ = a.StopMobileUpload()
 	_ = a.classrooms.Close()
 }

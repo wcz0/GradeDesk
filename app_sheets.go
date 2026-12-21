@@ -164,9 +164,14 @@ func (a *App) GetSheetPagePreview(id string, maxEdge int) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("无法读取底图页面文件：%w", err)
 	}
+	return previewImageDataURL(raw, maxEdge)
+}
+
+// previewImageDataURL 将已解码的底图/试卷页面字节缩放为最长边不超过 maxEdge 的 JPEG Data URL。
+func previewImageDataURL(raw []byte, maxEdge int) (string, error) {
 	img, _, err := image.Decode(bytes.NewReader(raw))
 	if err != nil {
-		return "", errors.New("底图页面文件已损坏或格式不受支持。")
+		return "", errors.New("页面文件已损坏或格式不受支持。")
 	}
 	if maxEdge <= 0 {
 		maxEdge = 320

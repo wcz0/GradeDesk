@@ -13,18 +13,18 @@ import (
 
 // ModelConfig 保存老师配置的模型连接信息（仅存储于本机用户目录 0600 权限文件，不上传仓库）。
 type ModelConfig struct {
-	Provider       string `json:"provider"`
-	BaseURL        string `json:"base_url"`
-	Model          string `json:"model"`
-	APIKeys        string `json:"api_keys"`
-	AllowEmptyKey  bool   `json:"allow_empty_key"`
-	DualEnabled    bool   `json:"dual_enabled"`
-	ReviewBaseURL  string `json:"review_base_url,omitempty"`
-	ReviewModel    string `json:"review_model,omitempty"`
-	ReviewAPIKeys  string `json:"review_api_keys,omitempty"`
-	MaxCalls       int    `json:"max_calls"`
-	TokenStop      int    `json:"token_stop"`
-	ParallelLimit  int    `json:"parallel_limit"`
+	Provider      string `json:"provider"`
+	BaseURL       string `json:"base_url"`
+	Model         string `json:"model"`
+	APIKeys       string `json:"api_keys"`
+	AllowEmptyKey bool   `json:"allow_empty_key"`
+	DualEnabled   bool   `json:"dual_enabled"`
+	ReviewBaseURL string `json:"review_base_url,omitempty"`
+	ReviewModel   string `json:"review_model,omitempty"`
+	ReviewAPIKeys string `json:"review_api_keys,omitempty"`
+	MaxCalls      int    `json:"max_calls"`
+	TokenStop     int    `json:"token_stop"`
+	ParallelLimit int    `json:"parallel_limit"`
 }
 
 // DefaultModelConfig 返回合理的默认配置（阿里百炼 OpenAI 兼容端点，需用户填写自己的 API Key）。
@@ -60,6 +60,8 @@ type WorkspaceState struct {
 	Questions   []domain.Question        `json:"questions"`
 	Results     []grading.QuestionResult `json:"results"`
 	Sheets      []SheetState             `json:"sheets"`
+	Papers      []grading.PaperState     `json:"papers"`
+	GradingMode string                   `json:"grading_mode,omitempty"`
 	LastRunMode string                   `json:"last_run_mode"` // "" | "live" | "demo"
 	UpdatedAt   string                   `json:"updated_at"`
 }
@@ -67,12 +69,14 @@ type WorkspaceState struct {
 // DefaultWorkspace 返回空白默认工作区（A4 纸型）。
 func DefaultWorkspace() WorkspaceState {
 	return WorkspaceState{
-		Title:     "未命名作业",
-		Paper:     domain.PaperSize{WidthMM: 210, HeightMM: 297},
-		CalShifts: []float64{0, 0, 0, 0},
-		Questions: []domain.Question{},
-		Results:   []grading.QuestionResult{},
-		Sheets:    []SheetState{},
+		Title:       "未命名作业",
+		Paper:       domain.PaperSize{WidthMM: 210, HeightMM: 297},
+		CalShifts:   []float64{0, 0, 0, 0},
+		Questions:   []domain.Question{},
+		Results:     []grading.QuestionResult{},
+		Sheets:      []SheetState{},
+		Papers:      []grading.PaperState{},
+		GradingMode: grading.ModeFast,
 	}
 }
 
@@ -167,6 +171,14 @@ func normalizeWorkspace(ws WorkspaceState) WorkspaceState {
 	}
 	if ws.Sheets == nil {
 		ws.Sheets = []SheetState{}
+	}
+	if ws.Papers == nil {
+		ws.Papers = []grading.PaperState{}
+	}
+	if mode, modeErr := grading.NormalizeGradingMode(ws.GradingMode); modeErr != nil {
+		ws.GradingMode = grading.ModeFast
+	} else {
+		ws.GradingMode = mode
 	}
 	return ws
 }

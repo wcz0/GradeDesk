@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BookOpenCheck, Bug, CheckSquare, FileCheck2, Home, Images, Printer, RefreshCw, Smartphone, Sparkles, Users } from 'lucide-react';
+import { BookOpenCheck, Bug, CheckSquare, FileCheck2, Home, Images, Layers, Printer, RefreshCw, Smartphone, Sparkles, Users } from 'lucide-react';
 import { backend } from './api';
 import { CrashReportModal } from './components/CrashReportModal';
 import { UpdateModal, WhatsNewModal } from './components/UpdateModal';
@@ -11,6 +11,7 @@ import { ModelsView } from './views/ModelsView';
 import { HomeView } from './views/HomeView';
 import { Step1SetupView } from './views/Step1SetupView';
 import { Step2AnswersView } from './views/Step2AnswersView';
+import { Step3GradingView } from './views/Step3GradingView';
 import { SubjectsView } from './views/SubjectsView';
 import { UploadView } from './views/UploadView';
 
@@ -18,6 +19,7 @@ const NAV_ITEMS = [
   { id: 'overview', label: '首页 · 项目', icon: Home },
   { id: 'setup', label: '第 1 步 · 试卷底图', icon: Images },
   { id: 'answers', label: '第 2 步 · 题框与答案', icon: FileCheck2 },
+  { id: 'step3', label: '第 3 步 · 整班批改', icon: Layers },
   { id: 'grading', label: '批改与快刷', icon: CheckSquare },
   { id: 'upload', label: '手机传卷', icon: Smartphone },
   { id: 'classroom', label: '班级名单', icon: Users },
@@ -166,6 +168,7 @@ export default function App() {
           {tab === 'overview' && <HomeView info={info} onNavigate={setTab} onNotify={notify} />}
           {tab === 'setup' && <Step1SetupView onNotify={notify} />}
           {tab === 'answers' && <Step2AnswersView onNotify={notify} />}
+          {tab === 'step3' && <Step3GradingView onNotify={notify} />}
           {tab === 'grading' && <GradingView onNotify={notify} />}
           {tab === 'upload' && <UploadView onNotify={notify} />}
           {tab === 'subjects' && <SubjectsView onNotify={notify} />}
