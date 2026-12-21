@@ -2,17 +2,30 @@ import type {
   CalPoint,
   Classroom,
   DeprecatedModelCheck,
+  GradingRunOutput,
   MatchResult,
   MobileUploadStatus,
+  ModelConfig,
   PaperSize,
   ProviderSpec,
   Student,
   SubjectPack,
   SystemInfo,
+  WorkspaceState,
 } from './types';
 
 interface WailsAppBridge {
   GetSystemInfo(): Promise<SystemInfo>;
+  GetWorkspace(): Promise<WorkspaceState>;
+  SaveWorkspace(ws: WorkspaceState): Promise<WorkspaceState>;
+  LoadSampleAssignment(): Promise<WorkspaceState>;
+  RunDemoGrading(): Promise<GradingRunOutput>;
+  RunLiveGrading(imagePath: string): Promise<GradingRunOutput>;
+  OverrideVerdict(questionID: string, verdict: string): Promise<GradingRunOutput>;
+  ExportOverlayPDF(filename: string): Promise<string>;
+  GetModelConfig(): Promise<ModelConfig>;
+  SaveModelConfig(cfg: ModelConfig): Promise<ModelConfig>;
+  TestModelConnection(cfg: ModelConfig): Promise<string>;
   ListSubjectPresets(): Promise<SubjectPack[]>;
   ValidateSubjectPackJSON(raw: string): Promise<SubjectPack>;
   ListClasses(includeArchived: boolean): Promise<Classroom[]>;
@@ -52,6 +65,16 @@ function bridge(): WailsAppBridge {
 export const backend = {
   isReady: () => Boolean(window.go?.main?.App),
   getSystemInfo: () => bridge().GetSystemInfo(),
+  getWorkspace: () => bridge().GetWorkspace(),
+  saveWorkspace: (ws: WorkspaceState) => bridge().SaveWorkspace(ws),
+  loadSampleAssignment: () => bridge().LoadSampleAssignment(),
+  runDemoGrading: () => bridge().RunDemoGrading(),
+  runLiveGrading: (imagePath: string) => bridge().RunLiveGrading(imagePath),
+  overrideVerdict: (questionID: string, verdict: string) => bridge().OverrideVerdict(questionID, verdict),
+  exportOverlayPDF: (filename: string) => bridge().ExportOverlayPDF(filename),
+  getModelConfig: () => bridge().GetModelConfig(),
+  saveModelConfig: (cfg: ModelConfig) => bridge().SaveModelConfig(cfg),
+  testModelConnection: (cfg: ModelConfig) => bridge().TestModelConnection(cfg),
   listSubjectPresets: () => bridge().ListSubjectPresets(),
   validateSubjectPackJSON: (raw: string) => bridge().ValidateSubjectPackJSON(raw),
   listClasses: (includeArchived = false) => bridge().ListClasses(includeArchived),

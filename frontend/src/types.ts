@@ -80,3 +80,65 @@ export interface MobileUploadStatus {
   url: string;
   files: string[];
 }
+
+export interface ModelConfig {
+  provider: string;
+  base_url: string;
+  model: string;
+  api_keys: string;
+  allow_empty_key: boolean;
+  dual_enabled: boolean;
+  review_base_url?: string;
+  review_model?: string;
+  review_api_keys?: string;
+  max_calls: number;
+  token_stop: number;
+  parallel_limit: number;
+}
+
+export interface Question {
+  id: string;
+  ordinal: number;
+  page: number;
+  type?: string;
+  prompt?: string;
+  answer?: string;
+  rubric?: string;
+  mark_box?: [number, number, number, number];
+}
+
+export type Verdict = 'correct' | 'partial' | 'incorrect' | 'needs_review' | 'blank';
+
+export interface QuestionResult {
+  question_id: string;
+  verdict: Verdict;
+  transcription: string;
+  needs_review: boolean;
+  review_reason?: string;
+  crop_edge_risk?: boolean;
+}
+
+export interface BatchSummary {
+  total: number;
+  correct: number;
+  partial: number;
+  incorrect: number;
+  blank: number;
+  needs_review: number;
+}
+
+export interface WorkspaceState {
+  title: string;
+  subject_name: string;
+  paper: PaperSize;
+  cal_shifts: number[];
+  questions: Question[];
+  results: QuestionResult[];
+  last_run_mode: string;
+  updated_at: string;
+}
+
+export interface GradingRunOutput {
+  workspace: WorkspaceState;
+  summary: BatchSummary;
+}

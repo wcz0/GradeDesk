@@ -2,7 +2,14 @@
 
 以下记录 `feat/go-wails-rewrite` 分支的 Go + Wails 重构进展。原版历史版本（`v2.0` / `v3.0.0-alpha.7`）见 `main` 分支。
 
-## 3.0.0-alpha.7-go.5（未发布）
+## 3.0.0-alpha.7-go.6（未发布）
+
+- 完善 5 步业务闭环：新增本机模型配置与作业工作区持久化（`internal/store/state.go`，0600 权限原子保存）、匿名示范卷与离线试批（`internal/grading/sample.go`）、真实模型批量批改接入（`RunLiveGrading`）、教师快刷改判（支持 `1/2/3/4` 快捷键）与矢量红笔套印 PDF 一键导出（`ExportOverlayPDF`）。
+- 新增 **「批改与快刷」** 视图（`frontend/src/views/GradingView.tsx`），并将 **「模型设置」** 升级为可保存、可测连通性、支持快捷套用服务商与预算熔断设置的完整配置页。
+- 重写 `README.md` 为面向教师的纯使用说明，移除过多技术实现细节。
+- 忽略 Wails 生成的缓存文件 `frontend/package.json.md5`。
+
+## 3.0.0-alpha.7-go.5
 
 - 完成 M4（关联 `GDESK-10`）：搭建模块化 **React 19 + TypeScript + Vite 6 + Tailwind v4** 前端（`frontend/src/views/`），直接通过 Wails Bindings 调用 Go 后端，彻底移除 localhost HTTP 与 Token 握手。
 - 包含工作台概览、局域网手机临时采集、学科规则包校验、多厂商模型中心、班级名单与卷头配对/CSV 导出、统一纸张校准与五点校准测试纸导出 6 个视图。

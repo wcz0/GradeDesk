@@ -1,117 +1,176 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Sparkles } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, PlugZap, Save, Sparkles } from 'lucide-react';
 import { backend } from '../api';
-import type { DeprecatedModelCheck, ProviderSpec } from '../types';
+import type { DeprecatedModelCheck, ModelConfig, ProviderSpec } from '../types';
 
-export function ModelsView() {
+export function ModelsView({ onNotify }: { onNotify?: (msg: string) => void }) {
   const [providers, setProviders] = useState<ProviderSpec[]>([]);
-  const [urlInput, setUrlInput] = useState('https://dashscope.aliyuncs.com/compatible-mode/v1');
-  const [urlResult, setUrlResult] = useState<{ ok: boolean; text: string } | null>(null);
-  const [modelInput, setModelInput] = useState('deepseek-chat');
+  const [cfg, setCfg] = useState<ModelConfig>({
+    provider: 'dashscope',
+    base_url: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+    model: 'qwen3.8-flash',
+    api_keys: '',
+    allow_empty_key: false,
+    dual_enabled: false,
+    max_calls: 60,
+    token_stop: 150000,
+    parallel_limit: 4,
+  });
   const [depResult, setDepResult] = useState<DeprecatedModelCheck | null>(null);
+  const [testMsg, setTestMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   useEffect(() => {
     void backend.listLLMProviders().then(setProviders).catch(() => {});
+    void backend.getModelConfig().then(setCfg).catch(() => {});
   }, []);
 
-  async function checkURL() {
+  async function save() {
     try {
-      const norm = await backend.validateLLMEndpoint(urlInput);
-      setUrlResult({ ok: true, text: `合法端点：${norm}` });
+      const saved = await backend.saveModelConfig(cfg);
+      setCfg(saved);
+      const dep = await backend.checkDeprecatedModel(saved.model);
+      setDepResult(dep);
+      onNotify?.('模型配置已保存到本机');
     } catch (e) {
-      setUrlResult({ ok: false, text: String(e) });
+      onNotify?.(`保存失败：${String(e)}`);
     }
   }
 
-  async function checkModel() {
-    const res = await backend.checkDeprecatedModel(modelInput);
-    setDepResult(res);
+  async function testConn() {
+    setTestMsg(null);
+    try {
+      const msg = await backend.testModelConnection(cfg);
+      setTestMsg({ ok: true, text: msg });
+    } catch (e) {
+      setTestMsg({ ok: false, text: String(e) });
+    }
+  }
+
+  function applyProvider(p: ProviderSpec) {
+    setCfg((prev) => ({
+      ...prev,
+      provider: p.id,
+      base_url: p.default_url,
+      model: p.models[0]?.id || prev.model,
+      allow_empty_key: !p.requires_key,
+    }));
   }
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-4 lg:grid-cols-2">
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-          <h3 className="text-sm font-semibold text-slate-900">接口地址 HTTPS 安全校验</h3>
-          <p className="mt-1 text-xs text-slate-500">非回环地址强制 HTTPS，拒绝 URL 内嵌密钥与查询参数。</p>
-          <div className="mt-3 flex gap-2">
+      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
+        <h2 className="text-base font-semibold text-slate-900">AI 模型连接设置</h2>
+        <p className="mt-1 text-xs text-slate-500">
+          配置仅保存在你的电脑本地（文件权限 0600），不会上传至任何第三方仓库。
+        </p>
+
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          <label className="block text-xs text-slate-600">
+            接口地址（HTTPS 或本机回环 HTTP）
             <input
-              value={urlInput}
-              onChange={(e) => setUrlInput(e.target.value)}
-              className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-xs focus:border-teal-600 focus:outline-none"
+              value={cfg.base_url}
+              onChange={(e) => setCfg((c) => ({ ...c, base_url: e.target.value }))}
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:border-teal-600 focus:outline-none"
             />
-            <button onClick={() => void checkURL()} className="rounded-lg bg-teal-700 px-3.5 py-2 text-xs font-medium text-white hover:bg-teal-800">
-              校验
-            </button>
-          </div>
-          {urlResult && (
-            <p className={`mt-2 text-xs ${urlResult.ok ? 'text-emerald-700' : 'text-rose-600'}`}>{urlResult.text}</p>
+          </label>
+          <label className="block text-xs text-slate-600">
+            模型 ID
+            <input
+              value={cfg.model}
+              onChange={(e) => setCfg((c) => ({ ...c, model: e.target.value }))}
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:border-teal-600 focus:outline-none"
+            />
+          </label>
+          <label className="block text-xs text-slate-600 sm:col-span-2">
+            API Key（支持多个 Key，用逗号或换行分隔自动轮询）
+            <input
+              type="password"
+              value={cfg.api_keys}
+              onChange={(e) => setCfg((c) => ({ ...c, api_keys: e.target.value }))}
+              placeholder="sk-..."
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:border-teal-600 focus:outline-none"
+            />
+          </label>
+          <label className="block text-xs text-slate-600">
+            单批请求次数上限
+            <input
+              type="number"
+              value={cfg.max_calls}
+              onChange={(e) => setCfg((c) => ({ ...c, max_calls: Number(e.target.value) }))}
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:border-teal-600 focus:outline-none"
+            />
+          </label>
+          <label className="block text-xs text-slate-600">
+            单批 Token 停止线
+            <input
+              type="number"
+              value={cfg.token_stop}
+              onChange={(e) => setCfg((c) => ({ ...c, token_stop: Number(e.target.value) }))}
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:border-teal-600 focus:outline-none"
+            />
+          </label>
+        </div>
+
+        <label className="mt-3 inline-flex items-center gap-2 text-xs text-slate-700">
+          <input
+            type="checkbox"
+            checked={cfg.dual_enabled}
+            onChange={(e) => setCfg((c) => ({ ...c, dual_enabled: e.target.checked }))}
+          />
+          开启双模型疑点复核
+        </label>
+
+        <div className="mt-4 flex flex-wrap items-center gap-2.5">
+          <button
+            onClick={() => void save()}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-4 py-2 text-xs font-medium text-white hover:bg-teal-800"
+          >
+            <Save className="h-3.5 w-3.5" /> 保存配置
+          </button>
+          <button
+            onClick={() => void testConn()}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+          >
+            <PlugZap className="h-3.5 w-3.5" /> 测试连接
+          </button>
+          {testMsg && (
+            <span className={`inline-flex items-center gap-1 text-xs ${testMsg.ok ? 'text-emerald-700' : 'text-rose-600'}`}>
+              {testMsg.ok ? <CheckCircle2 className="h-3.5 w-3.5" /> : <AlertTriangle className="h-3.5 w-3.5" />}
+              {testMsg.text}
+            </span>
           )}
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-          <h3 className="text-sm font-semibold text-slate-900">退役 / 弃用模型迁移检查</h3>
-          <p className="mt-1 text-xs text-slate-500">输入模型 ID 检查是否需要升级（例如 deepseek-chat / o4-mini）。</p>
-          <div className="mt-3 flex gap-2">
-            <input
-              value={modelInput}
-              onChange={(e) => setModelInput(e.target.value)}
-              className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-xs focus:border-teal-600 focus:outline-none"
-            />
-            <button onClick={() => void checkModel()} className="rounded-lg bg-slate-800 px-3.5 py-2 text-xs font-medium text-white hover:bg-slate-900">
-              检查
-            </button>
+        {depResult?.deprecated && (
+          <div className="mt-3 flex items-start gap-1.5 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            <span>
+              {depResult.notice.note}（建议：<code>{depResult.notice.replacement}</code>）
+            </span>
           </div>
-          {depResult && (
-            <div className="mt-2 flex items-start gap-1.5 text-xs">
-              {depResult.deprecated ? (
-                <>
-                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
-                  <span className="text-amber-800">
-                    {depResult.notice.note}（建议：<code>{depResult.notice.replacement}</code>）
-                  </span>
-                </>
-              ) : (
-                <>
-                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
-                  <span className="text-emerald-700">当前无退役告警。</span>
-                </>
-              )}
-            </div>
-          )}
-        </div>
+        )}
       </div>
 
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
         <div className="mb-4 flex items-center gap-2">
           <Sparkles className="h-4 w-4 text-teal-700" />
-          <h2 className="text-base font-semibold text-slate-900">多厂商模型目录（{providers.length}）</h2>
+          <h3 className="text-sm font-semibold text-slate-900">快捷选择常用服务商（点击填入）</h3>
         </div>
         <div className="grid gap-3 md:grid-cols-2">
           {providers.map((p) => (
-            <div key={p.id} className="rounded-xl border border-slate-100 bg-slate-50/70 p-4">
+            <button
+              key={p.id}
+              onClick={() => applyProvider(p)}
+              className="rounded-xl border border-slate-100 bg-slate-50/70 p-4 text-left transition hover:border-teal-300 hover:bg-teal-50/40"
+            >
               <div className="flex items-center justify-between gap-2">
                 <div className="text-sm font-semibold text-slate-800">{p.name}</div>
                 <span className="rounded bg-white px-2 py-0.5 text-[11px] text-slate-500 ring-1 ring-slate-200">
-                  {p.protocol} · {p.category}
+                  {p.protocol}
                 </span>
               </div>
               <p className="mt-1 text-xs text-slate-600">{p.description}</p>
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {p.models.length === 0 ? (
-                  <span className="text-[11px] text-slate-400">按本机部署动态填写模型 ID</span>
-                ) : (
-                  p.models.map((m) => (
-                    <span
-                      key={m.id}
-                      className="rounded-md bg-white px-2 py-0.5 font-mono text-[11px] text-teal-800 ring-1 ring-slate-200"
-                    >
-                      {m.id}
-                    </span>
-                  ))
-                )}
-              </div>
-            </div>
+            </button>
           ))}
         </div>
       </div>

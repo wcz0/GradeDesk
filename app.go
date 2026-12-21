@@ -1,15 +1,23 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"image"
+	"image/jpeg"
+	_ "image/png"
 	"net"
+	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/wcz0/gradedesk/internal/classroom"
 	"github.com/wcz0/gradedesk/internal/domain"
+	"github.com/wcz0/gradedesk/internal/grading"
 	"github.com/wcz0/gradedesk/internal/llm"
 	"github.com/wcz0/gradedesk/internal/mobile"
 	"github.com/wcz0/gradedesk/internal/pdf"
@@ -17,6 +25,7 @@ import (
 	"github.com/wcz0/gradedesk/internal/store"
 	"github.com/wcz0/gradedesk/internal/subjects"
 	"github.com/wcz0/gradedesk/internal/version"
+	"github.com/wcz0/gradedesk/internal/vision"
 )
 
 // App 是暴露给 Wails 前端的统一薄门面，所有业务逻辑均位于 internal/ 包中。
@@ -25,6 +34,7 @@ type App struct {
 	dataDir    string
 	classrooms *store.ClassRegister
 	prefs      *store.PrefStore
+	state      *store.LocalStateStore
 
 	mobileMu sync.Mutex
 	receiver *mobile.Receiver
@@ -52,6 +62,12 @@ type DeprecatedModelCheck struct {
 	Notice     llm.DeprecatedNotice `json:"notice"`
 }
 
+// GradingRunOutput 返回一次批改（或离线演示）的结果与统计摘要。
+type GradingRunOutput struct {
+	Workspace store.WorkspaceState `json:"workspace"`
+	Summary   grading.BatchSummary `json:"summary"`
+}
+
 // NewApp 初始化本地数据目录与核心存储服务（零 Python Sidecar）。
 func NewApp() *App {
 	dir, err := store.DefaultDataDir()
@@ -66,6 +82,7 @@ func newAppWithDir(dir string) *App {
 		dataDir:    dir,
 		classrooms: store.NewClassRegister(filepath.Join(dir, "classrooms.sqlite3")),
 		prefs:      store.NewPrefStore(filepath.Join(dir, "preferences.json")),
+		state:      store.NewLocalStateStore(dir),
 	}
 }
 
@@ -88,6 +105,283 @@ func (a *App) GetSystemInfo() SystemInfo {
 	}
 }
 
+// ── 工作区、批改与复核闭环 ──
+
+// GetWorkspace 返回当前作业工作区（题目、批改结果、纸型与校准偏移）。
+func (a *App) GetWorkspace() store.WorkspaceState {
+	return a.state.LoadWorkspace()
+}
+
+// SaveWorkspace 保存当前作业工作区。
+func (a *App) SaveWorkspace(ws store.WorkspaceState) (store.WorkspaceState, error) {
+	ws.UpdatedAt = time.Now().Format("2006-01-02 15:04:05")
+	if err := a.state.SaveWorkspace(ws); err != nil {
+		return store.WorkspaceState{}, err
+	}
+	return ws, nil
+}
+
+// LoadSampleAssignment 载入一份不含真实学生信息的示范作业，方便首次快速体验完整流程。
+func (a *App) LoadSampleAssignment() (store.WorkspaceState, error) {
+	ws := a.state.LoadWorkspace()
+	ws.Title = "小学英语示范卷（匿名）"
+	ws.SubjectName = "英语"
+	ws.Paper = domain.PaperSize{WidthMM: 210, HeightMM: 297}
+	ws.Questions = grading.SampleQuestions()
+	ws.Results = []grading.QuestionResult{}
+	ws.LastRunMode = ""
+	ws.UpdatedAt = time.Now().Format("2006-01-02 15:04:05")
+	if err := a.state.SaveWorkspace(ws); err != nil {
+		return store.WorkspaceState{}, err
+	}
+	return ws, nil
+}
+
+// RunDemoGrading 使用内置离线模拟数据跑通快刷复核与套印 PDF 导出流程（不调用付费 API）。
+func (a *App) RunDemoGrading() (GradingRunOutput, error) {
+	ws := a.state.LoadWorkspace()
+	if len(ws.Questions) == 0 {
+		ws.Title = "小学英语示范卷（匿名）"
+		ws.Questions = grading.SampleQuestions()
+	}
+	results, summary := grading.RunDemoSimulation(ws.Questions)
+	ws.Results = results
+	ws.LastRunMode = "demo"
+	ws.UpdatedAt = time.Now().Format("2006-01-02 15:04:05")
+	if err := a.state.SaveWorkspace(ws); err != nil {
+		return GradingRunOutput{}, err
+	}
+	return GradingRunOutput{Workspace: ws, Summary: summary}, nil
+}
+
+// RunLiveGrading 使用已配置的真实模型对指定学生试卷图片或扫描版 PDF 执行批改。
+func (a *App) RunLiveGrading(imagePath string) (GradingRunOutput, error) {
+	cfg := a.state.LoadModelConfig()
+	if _, err := llm.ValidateEndpointURL(cfg.BaseURL, "主批改模型"); err != nil {
+		return GradingRunOutput{}, err
+	}
+	if strings.TrimSpace(cfg.Model) == "" {
+		return GradingRunOutput{}, errors.New("请先在「模型设置」填写模型 ID。")
+	}
+	if strings.TrimSpace(cfg.APIKeys) == "" && !cfg.AllowEmptyKey {
+		return GradingRunOutput{}, errors.New("请先在「模型设置」填写 API Key，或先使用「离线体验试批」。")
+	}
+
+	ws := a.state.LoadWorkspace()
+	if len(ws.Questions) == 0 {
+		return GradingRunOutput{}, errors.New("当前作业没有题目，请先添加题目或载入示范卷。")
+	}
+
+	imgBytes, err := loadAndNormalizeSheetImage(imagePath, ws.Paper)
+	if err != nil {
+		return GradingRunOutput{}, err
+	}
+
+	var pack *domain.SubjectPack
+	for _, p := range subjects.Builtins() {
+		if p.Name == ws.SubjectName {
+			copied := p
+			pack = &copied
+			break
+		}
+	}
+
+	guard := llm.NewSpendingGuard(llm.GuardConfig{
+		MaxCalls:   cfg.MaxCalls,
+		TokenStop:  cfg.TokenStop,
+		MaxWorkers: cfg.ParallelLimit,
+	})
+	client := llm.NewClient()
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+
+	reader := func(ctx context.Context, group []domain.Question, isReview bool) (map[string]grading.ReadingItem, error) {
+		baseURL, modelID, keys := cfg.BaseURL, cfg.Model, cfg.APIKeys
+		if isReview && cfg.DualEnabled && strings.TrimSpace(cfg.ReviewModel) != "" {
+			if strings.TrimSpace(cfg.ReviewBaseURL) != "" {
+				baseURL = cfg.ReviewBaseURL
+			}
+			modelID = cfg.ReviewModel
+			if strings.TrimSpace(cfg.ReviewAPIKeys) != "" {
+				keys = cfg.ReviewAPIKeys
+			}
+		}
+		req := llm.ChatRequest{
+			Provider:      cfg.Provider,
+			BaseURL:       baseURL,
+			Model:         modelID,
+			APIKeys:       keys,
+			AllowEmptyKey: cfg.AllowEmptyKey,
+			System:        "你是严谨的阅卷助手。只输出合规 JSON，不要附加多余解释。",
+			Prompt:        grading.BuildGroupPrompt(group),
+			Images:        []llm.ImageInput{{Tag: "sheet", MIME: "image/jpeg", Data: imgBytes}},
+		}
+		resp, callErr := guard.Execute(ctx, req, client.CallOpenAI)
+		if callErr != nil {
+			return nil, callErr
+		}
+		ids := make([]string, len(group))
+		for i, q := range group {
+			ids[i] = q.ID
+		}
+		valid, _, _ := grading.DecodeGroupJSON(resp.Output, ids, false)
+		return valid, nil
+	}
+
+	results, summary, runErr := grading.GradeQuestions(
+		ctx,
+		pack,
+		ws.Questions,
+		nil,
+		reader,
+		grading.PipelineOptions{
+			MaxWorkers: cfg.ParallelLimit,
+			GroupSize:  5,
+			EnableDual: cfg.DualEnabled,
+		},
+	)
+	if runErr != nil && len(results) == 0 {
+		return GradingRunOutput{}, runErr
+	}
+	ws.Results = results
+	ws.LastRunMode = "live"
+	ws.UpdatedAt = time.Now().Format("2006-01-02 15:04:05")
+	if err := a.state.SaveWorkspace(ws); err != nil {
+		return GradingRunOutput{}, err
+	}
+	return GradingRunOutput{Workspace: ws, Summary: summary}, runErr
+}
+
+// OverrideVerdict 老师在疑点快刷界面人工改判并保存结果。
+func (a *App) OverrideVerdict(questionID string, verdict string) (GradingRunOutput, error) {
+	v := grading.Verdict(strings.TrimSpace(verdict))
+	switch v {
+	case grading.VerdictCorrect, grading.VerdictIncorrect, grading.VerdictPartial, grading.VerdictBlank, grading.VerdictNeedsReview:
+	default:
+		return GradingRunOutput{}, fmt.Errorf("不支持的判分结论：%s", verdict)
+	}
+	ws := a.state.LoadWorkspace()
+	found := false
+	for i := range ws.Results {
+		if ws.Results[i].QuestionID == questionID {
+			ws.Results[i].Verdict = v
+			ws.Results[i].NeedsReview = (v == grading.VerdictNeedsReview)
+			ws.Results[i].ReviewReason = "教师已人工确认"
+			found = true
+			break
+		}
+	}
+	if !found {
+		return GradingRunOutput{}, errors.New("未找到对应题目的批改记录。")
+	}
+	ws.UpdatedAt = time.Now().Format("2006-01-02 15:04:05")
+	if err := a.state.SaveWorkspace(ws); err != nil {
+		return GradingRunOutput{}, err
+	}
+	return GradingRunOutput{Workspace: ws, Summary: grading.SummarizeResults(ws.Results)}, nil
+}
+
+// ExportOverlayPDF 根据当前已确认的批改结果与校准偏移导出仅含红勾/红圈的原纸套印 PDF。
+func (a *App) ExportOverlayPDF(filename string) (string, error) {
+	ws := a.state.LoadWorkspace()
+	if len(ws.Results) == 0 {
+		return "", errors.New("当前没有可导出的批改结果，请先运行批改或离线体验。")
+	}
+	qMap := make(map[string]domain.Question, len(ws.Questions))
+	for _, q := range ws.Questions {
+		qMap[q.ID] = q
+	}
+	marks := make([]pdf.MarkItem, 0, len(ws.Results))
+	for i, r := range ws.Results {
+		box := domain.NormBox{0.70, 0.14 + float64(i%8)*0.09, 0.78, 0.18 + float64(i%8)*0.09}
+		if q, ok := qMap[r.QuestionID]; ok && q.MarkBox != nil {
+			box = *q.MarkBox
+		}
+		marks = append(marks, pdf.MarkItem{
+			QuestionID: r.QuestionID,
+			Verdict:    string(r.Verdict),
+			MarkBox:    box,
+		})
+	}
+	data := pdf.WriteOverlayPDF(
+		[]pdf.OverlaySheet{{SheetNo: 1, Marks: marks}},
+		ws.Paper,
+		[2]float64{0, 0},
+		ws.CalShifts,
+		pdf.DuplexNone,
+	)
+	if filename == "" {
+		filename = "overlay-marks.pdf"
+	}
+	target := filepath.Join(a.dataDir, "prints", filepath.Base(filename))
+	if err := pdf.WriteFile(target, data); err != nil {
+		return "", err
+	}
+	return target, nil
+}
+
+// ── 模型设置 ──
+
+// GetModelConfig 返回本机保存的模型配置。
+func (a *App) GetModelConfig() store.ModelConfig {
+	return a.state.LoadModelConfig()
+}
+
+// SaveModelConfig 校验并保存模型配置到本机用户目录（权限 0600）。
+func (a *App) SaveModelConfig(cfg store.ModelConfig) (store.ModelConfig, error) {
+	if _, err := llm.ValidateEndpointURL(cfg.BaseURL, "主批改模型"); err != nil {
+		return store.ModelConfig{}, err
+	}
+	if cfg.DualEnabled && strings.TrimSpace(cfg.ReviewBaseURL) != "" {
+		if _, err := llm.ValidateEndpointURL(cfg.ReviewBaseURL, "复核模型"); err != nil {
+			return store.ModelConfig{}, err
+		}
+	}
+	if cfg.MaxCalls <= 0 {
+		cfg.MaxCalls = 60
+	}
+	if cfg.TokenStop <= 0 {
+		cfg.TokenStop = 150000
+	}
+	if cfg.ParallelLimit <= 0 {
+		cfg.ParallelLimit = 4
+	}
+	if err := a.state.SaveModelConfig(cfg); err != nil {
+		return store.ModelConfig{}, err
+	}
+	return cfg, nil
+}
+
+// TestModelConnection 向当前配置的模型端点发起一次轻量连通性测试。
+func (a *App) TestModelConnection(cfg store.ModelConfig) (string, error) {
+	if _, err := llm.ValidateEndpointURL(cfg.BaseURL, "测试连接"); err != nil {
+		return "", err
+	}
+	keys := llm.ParseKeys(cfg.APIKeys)
+	key := ""
+	if len(keys) > 0 {
+		key = keys[0]
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	client := llm.NewClient()
+	client.MaxRetries = 0
+	resp, err := client.CallOpenAI(ctx, llm.ChatRequest{
+		Provider:        cfg.Provider,
+		BaseURL:         cfg.BaseURL,
+		Model:           cfg.Model,
+		AllowEmptyKey:   cfg.AllowEmptyKey,
+		Prompt:          `请只回复 {"ok":true}`,
+		MaxOutputTokens: 20,
+	}, key)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("连接成功：%s（耗时 %d ms）", resp.Model, resp.ElapsedMS), nil
+}
+
+// ── 学科规则 ──
+
 // ListSubjectPresets 返回内置纯数据学科规则包列表。
 func (a *App) ListSubjectPresets() []domain.SubjectPack {
 	return subjects.Builtins()
@@ -97,6 +391,8 @@ func (a *App) ListSubjectPresets() []domain.SubjectPack {
 func (a *App) ValidateSubjectPackJSON(raw string) (domain.SubjectPack, error) {
 	return subjects.ValidateJSON([]byte(raw))
 }
+
+// ── 班级与名单 ──
 
 // ListClasses 返回本地 SQLite 中的班级列表。
 func (a *App) ListClasses(includeArchived bool) ([]domain.Classroom, error) {
@@ -175,6 +471,8 @@ func (a *App) ExportGradesCSV(classID, filename string) (string, error) {
 	return outPath, nil
 }
 
+// ── 打印校准 ──
+
 // ComputeCalibrationPoint 根据 4/6 参数打印校准偏移计算套印目标指令坐标（毫米）。
 func (a *App) ComputeCalibrationPoint(x, y float64, paper domain.PaperSize, shifts []float64) (printcal.Point, error) {
 	valid, err := printcal.ValidateProfile(shifts, paper)
@@ -197,6 +495,8 @@ func (a *App) ExportCalibrationSheetPDF(paper domain.PaperSize, filename string)
 	return target, nil
 }
 
+// ── 模型目录 ──
+
 // ListLLMProviders 返回内置多厂商 AI 模型目录。
 func (a *App) ListLLMProviders() []llm.ProviderSpec {
 	return llm.Providers()
@@ -212,6 +512,8 @@ func (a *App) CheckDeprecatedModel(modelID string) DeprecatedModelCheck {
 	notice, ok := llm.CheckDeprecatedModel(modelID)
 	return DeprecatedModelCheck{Deprecated: ok, Notice: notice}
 }
+
+// ── 局域网手机采集 ──
 
 // StartMobileUpload 启动临时随机路由局域网上传服务（自动探测局域网 IPv4，回退 127.0.0.1）。
 func (a *App) StartMobileUpload() (MobileUploadStatus, error) {
@@ -252,6 +554,33 @@ func (a *App) GetMobileUploadStatus() MobileUploadStatus {
 		return MobileUploadStatus{Running: false, Files: []string{}}
 	}
 	return MobileUploadStatus{Running: true, URL: a.receiver.URL(), Files: a.receiver.Files()}
+}
+
+func loadAndNormalizeSheetImage(path string, paper domain.PaperSize) ([]byte, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("无法读取试卷文件：%w", err)
+	}
+	if strings.EqualFold(filepath.Ext(path), ".pdf") {
+		jpegs, err := pdf.ExtractEmbeddedJPEGs(raw)
+		if err != nil {
+			return nil, errors.New("该 PDF 不含可直接提取的扫描照片，请先导出为图片后再试。")
+		}
+		raw = jpegs[0]
+	}
+	img, _, err := image.Decode(bytes.NewReader(raw))
+	if err != nil {
+		return nil, errors.New("不支持的图像格式，请使用 JPEG 或 PNG。")
+	}
+	corrected, _, err := vision.CorrectPhoto(img, paper, 2000)
+	if err != nil {
+		return nil, err
+	}
+	var out bytes.Buffer
+	if err := jpeg.Encode(&out, corrected, &jpeg.Options{Quality: 85}); err != nil {
+		return nil, err
+	}
+	return out.Bytes(), nil
 }
 
 func detectLANIP() string {
