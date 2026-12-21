@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"unicode/utf16"
 )
 
 // MMToPT 为毫米转 PDF 点数（1 inch = 25.4 mm = 72 pt）。
@@ -143,6 +144,49 @@ func (p *PageBuilder) Text(xMM, yMM, fontSizePT float64, text string, c Color) {
 		fontSizePT, c.R, c.G, c.B, p.ptX(xMM), p.ptY(yMM), esc)
 }
 
+// TextCN 使用标准中文 CID 字体 STSong-Light（UniGB-UCS2-H 编码）绘制中英文混排文字。
+// 仅引用 PDF 阅读器内置/可替换的东亚字体，不依赖外部字体文件或 CGO。
+func (p *PageBuilder) TextCN(xMM, yMM, fontSizePT float64, text string, c Color) {
+	if text == "" {
+		return
+	}
+	units := utf16.Encode([]rune(text))
+	var hex strings.Builder
+	hex.Grow(len(units) * 4)
+	for _, u := range units {
+		fmt.Fprintf(&hex, "%04X", u)
+	}
+	fmt.Fprintf(&p.content, "BT /F2 %.2f Tf %.3f %.3f %.3f rg 1 0 0 1 %.3f %.3f Tm <%s> Tj ET\n",
+		fontSizePT, c.R, c.G, c.B, p.ptX(xMM), p.ptY(yMM), hex.String())
+}
+
+// Rect 绘制可填充/描边的矩形；坐标以左上角为原点、单位为毫米。
+func (p *PageBuilder) Rect(xMM, yMM, widthMM, heightMM float64, fill *Color, stroke *Color, lineWidthMM float64) {
+	x := p.ptX(xMM)
+	yTop := p.ptY(yMM)
+	w := widthMM * MMToPT
+	h := heightMM * MMToPT
+	y := yTop - h
+	p.content.WriteString("q ")
+	if fill != nil {
+		fmt.Fprintf(&p.content, "%.3f %.3f %.3f rg ", fill.R, fill.G, fill.B)
+	}
+	if stroke != nil {
+		fmt.Fprintf(&p.content, "%.3f %.3f %.3f RG %.3f w ", stroke.R, stroke.G, stroke.B, lineWidthMM*MMToPT)
+	}
+	fmt.Fprintf(&p.content, "%.3f %.3f %.3f %.3f re ", x, y, w, h)
+	switch {
+	case fill != nil && stroke != nil:
+		p.content.WriteString("B Q\n")
+	case fill != nil:
+		p.content.WriteString("f Q\n")
+	case stroke != nil:
+		p.content.WriteString("S Q\n")
+	default:
+		p.content.WriteString("n Q\n")
+	}
+}
+
 // Document 为轻量级纯 Go PDF 1.4 构建器。
 type Document struct {
 	pages  []*PageBuilder
@@ -192,6 +236,12 @@ func (d *Document) Bytes() []byte {
 	nextID++
 	fontID := nextID
 	nextID++
+	cjkFontID := nextID
+	nextID++
+	cidFontID := nextID
+	nextID++
+	fontDescriptorID := nextID
+	nextID++
 
 	pageIDs := make([]int, 0, len(d.pages))
 	hasLabels := false
@@ -239,13 +289,16 @@ func (d *Document) Bytes() []byte {
 		pageIDs = append(pageIDs, pageID)
 		pw := pg.widthMM * MMToPT
 		ph := pg.heightMM * MMToPT
-		pageDict := fmt.Sprintf("<< /Type /Page /Parent %d 0 R /MediaBox [0 0 %.3f %.3f] /Resources << /Font << /F1 %d 0 R >>%s >> /Contents %d 0 R >>",
-			pagesID, pw, ph, fontID, xobj.String(), contentID)
+		pageDict := fmt.Sprintf("<< /Type /Page /Parent %d 0 R /MediaBox [0 0 %.3f %.3f] /Resources << /Font << /F1 %d 0 R /F2 %d 0 R >>%s >> /Contents %d 0 R >>",
+			pagesID, pw, ph, fontID, cjkFontID, xobj.String(), contentID)
 		writeObj(pageID, []byte(pageDict))
 	}
 
-	// Font (Helvetica, 标准 Type1 内置字体)
+	// Font (Helvetica, 标准 Type1 内置字体；F2 为中文标准 CID 字体引用)
 	writeObj(fontID, []byte("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"))
+	writeObj(cjkFontID, []byte(fmt.Sprintf("<< /Type /Font /Subtype /Type0 /BaseFont /STSong-Light /Encoding /UniGB-UCS2-H /DescendantFonts [%d 0 R] >>", cidFontID)))
+	writeObj(cidFontID, []byte(fmt.Sprintf("<< /Type /Font /Subtype /CIDFontType0 /BaseFont /STSong-Light /CIDSystemInfo << /Registry (Adobe) /Ordering (GB1) /Supplement 4 >> /FontDescriptor %d 0 R /DW 1000 >>", fontDescriptorID)))
+	writeObj(fontDescriptorID, []byte("<< /Type /FontDescriptor /FontName /STSong-Light /Flags 4 /FontBBox [-25 -254 1000 880] /ItalicAngle 0 /Ascent 880 /Descent -120 /CapHeight 880 /StemV 80 >>"))
 
 	// Pages
 	var kids strings.Builder

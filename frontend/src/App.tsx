@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BookOpenCheck, Bug, CheckSquare, FileCheck2, Home, Images, Layers, Printer, RefreshCw, Smartphone, Sparkles, Users } from 'lucide-react';
+import { BookOpenCheck, Bug, CheckSquare, FileCheck2, FileText, Home, Images, Layers, Printer, RefreshCw, Smartphone, Sparkles, Users } from 'lucide-react';
 import { backend } from './api';
 import { CrashReportModal } from './components/CrashReportModal';
 import { UpdateModal, WhatsNewModal } from './components/UpdateModal';
@@ -12,6 +12,7 @@ import { HomeView } from './views/HomeView';
 import { Step1SetupView } from './views/Step1SetupView';
 import { Step2AnswersView } from './views/Step2AnswersView';
 import { Step3GradingView } from './views/Step3GradingView';
+import { Step5PrintView } from './views/Step5PrintView';
 import { SubjectsView } from './views/SubjectsView';
 import { UploadView } from './views/UploadView';
 
@@ -21,6 +22,7 @@ const NAV_ITEMS = [
   { id: 'answers', label: '第 2 步 · 题框与答案', icon: FileCheck2 },
   { id: 'step3', label: '第 3 步 · 整班批改', icon: Layers },
   { id: 'grading', label: '批改与快刷', icon: CheckSquare },
+  { id: 'print', label: '第 5 步 · 打印与讲评', icon: FileText },
   { id: 'upload', label: '手机传卷', icon: Smartphone },
   { id: 'classroom', label: '班级名单', icon: Users },
   { id: 'calibration', label: '打印校准', icon: Printer },
@@ -175,6 +177,7 @@ export default function App() {
           {tab === 'models' && <ModelsView onNotify={notify} />}
           {tab === 'classroom' && <ClassroomView onNotify={notify} />}
           {tab === 'calibration' && <CalibrationView onNotify={notify} />}
+          {tab === 'print' && <Step5PrintView onNotify={notify} />}
         </div>
       </main>
 

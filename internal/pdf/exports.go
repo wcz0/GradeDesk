@@ -23,6 +23,35 @@ type OverlaySheet struct {
 	Marks   []MarkItem
 }
 
+// drawOverlayMarks 在单页上按校准逆变换绘制红勾/红圈等矢量批注。
+func drawOverlayMarks(pg *PageBuilder, marks []MarkItem, paper domain.PaperSize, offsetMM [2]float64, calShifts []float64) {
+	for _, m := range marks {
+		cx := ((m.MarkBox[0]+m.MarkBox[2])/2.0)*paper.WidthMM + offsetMM[0]
+		cy := ((m.MarkBox[1]+m.MarkBox[3])/2.0)*paper.HeightMM + offsetMM[1]
+		cmd := printcal.CommandPoint(cx, cy, paper, calShifts)
+		bw := math.Abs(m.MarkBox[2]-m.MarkBox[0]) * paper.WidthMM
+		bh := math.Abs(m.MarkBox[3]-m.MarkBox[1]) * paper.HeightMM
+		if bw < 4 {
+			bw = 4
+		}
+		if bh < 4 {
+			bh = 4
+		}
+		red := ColorRed
+		switch m.Verdict {
+		case "correct":
+			pg.Checkmark(cmd.X, cmd.Y, math.Max(4.5, math.Min(8.0, bh)), red)
+		case "incorrect":
+			pg.Ellipse(cmd.X, cmd.Y, bw*0.65, bh*0.65, 0.45, &red, nil)
+		case "partial":
+			pg.Ellipse(cmd.X, cmd.Y, bw*0.60, bh*0.60, 0.42, &red, nil)
+			pg.Line(cmd.X-bw*0.35, cmd.Y+bh*0.35, cmd.X+bw*0.35, cmd.Y-bh*0.35, 0.42, red)
+		default:
+			pg.Circle(cmd.X, cmd.Y, math.Max(2.8, bh*0.45), 0.40, &red, nil)
+		}
+	}
+}
+
 // WriteOverlayPDF 生成仅含红勾/红圈矢量批注的原纸套印 PDF（自动应用物理校准逆变换）。
 func WriteOverlayPDF(sheets []OverlaySheet, paper domain.PaperSize, offsetMM [2]float64, calShifts []float64, duplex DuplexMode) []byte {
 	doc := NewDocument()
@@ -34,31 +63,7 @@ func WriteOverlayPDF(sheets []OverlaySheet, paper domain.PaperSize, offsetMM [2]
 			num = i + 1
 		}
 		pg.SetLabel(fmt.Sprintf("Sheet-%03d", num))
-		for _, m := range sheet.Marks {
-			cx := ((m.MarkBox[0]+m.MarkBox[2])/2.0)*paper.WidthMM + offsetMM[0]
-			cy := ((m.MarkBox[1]+m.MarkBox[3])/2.0)*paper.HeightMM + offsetMM[1]
-			cmd := printcal.CommandPoint(cx, cy, paper, calShifts)
-			bw := math.Abs(m.MarkBox[2]-m.MarkBox[0]) * paper.WidthMM
-			bh := math.Abs(m.MarkBox[3]-m.MarkBox[1]) * paper.HeightMM
-			if bw < 4 {
-				bw = 4
-			}
-			if bh < 4 {
-				bh = 4
-			}
-			red := ColorRed
-			switch m.Verdict {
-			case "correct":
-				pg.Checkmark(cmd.X, cmd.Y, math.Max(4.5, math.Min(8.0, bh)), red)
-			case "incorrect":
-				pg.Ellipse(cmd.X, cmd.Y, bw*0.65, bh*0.65, 0.45, &red, nil)
-			case "partial":
-				pg.Ellipse(cmd.X, cmd.Y, bw*0.60, bh*0.60, 0.42, &red, nil)
-				pg.Line(cmd.X-bw*0.35, cmd.Y+bh*0.35, cmd.X+bw*0.35, cmd.Y-bh*0.35, 0.42, red)
-			default:
-				pg.Circle(cmd.X, cmd.Y, math.Max(2.8, bh*0.45), 0.40, &red, nil)
-			}
-		}
+		drawOverlayMarks(pg, sheet.Marks, paper, offsetMM, calShifts)
 	}
 	return doc.Bytes()
 }
@@ -106,6 +111,33 @@ func WriteDigitalPDF(pages []JPEGPage, paper domain.PaperSize) []byte {
 		pg := doc.AddPage(paper.WidthMM, paper.HeightMM)
 		pg.SetLabel(fmt.Sprintf("Page-%03d", i+1))
 		pg.EmbedFullPageJPEG(img.Data, img.Width, img.Height)
+	}
+	return doc.Bytes()
+}
+
+// DigitalOverlaySheet 描述带原卷底图与矢量批注的电子版单页。
+// 原卷 JPEG 先按物理纸型铺满页面，再叠加经校准的红笔批注。
+type DigitalOverlaySheet struct {
+	SheetNo int
+	Image   JPEGPage
+	Marks   []MarkItem
+}
+
+// WriteAnnotatedDigitalPDF 将扫描原卷与红笔批注合成电子版 PDF，适合电脑查看或白纸重印。
+func WriteAnnotatedDigitalPDF(sheets []DigitalOverlaySheet, paper domain.PaperSize, offsetMM [2]float64, calShifts []float64, duplex DuplexMode) []byte {
+	doc := NewDocument()
+	doc.SetDuplex(duplex)
+	for i, sheet := range sheets {
+		pg := doc.AddPage(paper.WidthMM, paper.HeightMM)
+		num := sheet.SheetNo
+		if num <= 0 {
+			num = i + 1
+		}
+		pg.SetLabel(fmt.Sprintf("Sheet-%03d", num))
+		if sheet.Image.Width > 0 && sheet.Image.Height > 0 && len(sheet.Image.Data) > 0 {
+			pg.EmbedFullPageJPEG(sheet.Image.Data, sheet.Image.Width, sheet.Image.Height)
+		}
+		drawOverlayMarks(pg, sheet.Marks, paper, offsetMM, calShifts)
 	}
 	return doc.Bytes()
 }
