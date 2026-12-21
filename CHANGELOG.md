@@ -4,6 +4,7 @@
 
 ## 0.1.0（未发布）
 
+- 新增「第 4 步 · 原卷核对」视图（`Step4ReviewView`）：在学生原卷图像上实时叠加红勾/红圈与题号标注，支持缩放与正背面切换、快速切卷、疑点快刷队列（1/2/3/4）、双审两次判定对比、单题撤销/恢复改判及整批 X/Y 偏移微调，预览落点与套印 PDF 同源（`GetReviewState` / `OverridePaperVerdict` / `UndoPaperVerdict` / `RestorePaperVerdict` / `SaveMarkOffset` / `ExportReviewOverlayPDF`）。
 - 新增「第 5 步 · 打印与讲评」视图（`Step5PrintView`）：支持按原纸编号（如 1,3-5）选印、正/背面分离与双面长短边交错套印、带原卷底图的电子版 PDF（可叠加红笔批注）、中文字体讲评卷与班级成绩单 PDF，以及将当前卷已核对记录归档到班级学情库。
 - 新增「第 3 步 · 整班批改」视图（`Step3GradingView`）：支持整班多份学生卷扫描件（图片 / 扫描版 PDF）连续导入并按正背交替双面拆分、空白页墨迹检测自动排除与废卷手动排除/恢复、卷头批量自动配对并按名单排序、快速/精准/经济批改模式切换，并通过 Wails Events 实时推送后台并发批改进度、支持随时取消（`ImportPaperStack` / `AutoPairPaperHeaders` / `StartBatchGrading` / `CancelGradingTask`）。
 - 首页升级为项目管理中心（`HomeView`）：支持新建、打开、另存 `.gradedesk` 项目文件并维护最近项目列表；未保存改动自动保留为本机草稿，重启后可从首页继续上次草稿或重新打开历史项目，并展示当前设备与默认纸型状态卡片。

@@ -522,7 +522,7 @@ func (a *App) ExportPrintOverlayPDF(req PrintOverlayRequest) (PrintExportResult,
 	for _, n := range ordered {
 		sheets = append(sheets, pdf.OverlaySheet{SheetNo: n, Marks: buildPrintMarks(ws, results, n)})
 	}
-	data := pdf.WriteOverlayPDF(sheets, ws.Paper, [2]float64{0, 0}, ws.CalShifts, duplex)
+	data := pdf.WriteOverlayPDF(sheets, ws.Paper, [2]float64{ws.MarkOffsetXMM, ws.MarkOffsetYMM}, ws.CalShifts, duplex)
 
 	fallback := "overlay-" + mode + ".pdf"
 	if mode == "duplex" {
@@ -597,7 +597,7 @@ func (a *App) ExportPrintDigitalPDF(req PrintDigitalRequest) (PrintExportResult,
 	fallback := "digital-original.pdf"
 	kind := "digital-original"
 	if req.Annotated {
-		data = pdf.WriteAnnotatedDigitalPDF(annotated, ws.Paper, [2]float64{0, 0}, ws.CalShifts, pdf.DuplexNone)
+		data = pdf.WriteAnnotatedDigitalPDF(annotated, ws.Paper, [2]float64{ws.MarkOffsetXMM, ws.MarkOffsetYMM}, ws.CalShifts, pdf.DuplexNone)
 		fallback = "digital-annotated.pdf"
 		kind = "digital-annotated"
 	} else {

@@ -15,6 +15,7 @@ import type {
   ProjectHomeState,
   ProviderSpec,
   Question,
+  ReviewState,
   Student,
   SubjectPack,
   SubjectPreset,
@@ -95,6 +96,12 @@ interface WailsAppBridge {
   ClearErrorLogs(): Promise<void>;
   FormatErrorReport(userNote: string): Promise<string>;
   OpenGitHubIssue(userNote: string): Promise<string>;
+  GetReviewState(): Promise<ReviewState>;
+  OverridePaperVerdict(paperID: string, questionID: string, verdict: string): Promise<ReviewState>;
+  UndoPaperVerdict(paperID: string, questionID: string): Promise<ReviewState>;
+  RestorePaperVerdict(paperID: string, questionID: string): Promise<ReviewState>;
+  SaveMarkOffset(xMM: number, yMM: number): Promise<ReviewState>;
+  ExportReviewOverlayPDF(paperID: string, filename: string): Promise<string>;
 }
 
 interface WailsRuntimeBridge {
@@ -213,4 +220,14 @@ export const backend = {
   clearErrorLogs: () => bridge().ClearErrorLogs(),
   formatErrorReport: (userNote: string) => bridge().FormatErrorReport(userNote),
   openGitHubIssue: (userNote: string) => bridge().OpenGitHubIssue(userNote),
+  getReviewState: () => bridge().GetReviewState(),
+  overridePaperVerdict: (paperID: string, questionID: string, verdict: string) =>
+    bridge().OverridePaperVerdict(paperID, questionID, verdict),
+  undoPaperVerdict: (paperID: string, questionID: string) =>
+    bridge().UndoPaperVerdict(paperID, questionID),
+  restorePaperVerdict: (paperID: string, questionID: string) =>
+    bridge().RestorePaperVerdict(paperID, questionID),
+  saveMarkOffset: (xMM: number, yMM: number) => bridge().SaveMarkOffset(xMM, yMM),
+  exportReviewOverlayPDF: (paperID: string, filename: string) =>
+    bridge().ExportReviewOverlayPDF(paperID, filename),
 };

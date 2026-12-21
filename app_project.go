@@ -322,6 +322,9 @@ func isPristineWorkspace(ws store.WorkspaceState) bool {
 	if len(ws.Questions) > 0 || len(ws.Results) > 0 || len(ws.Sheets) > 0 {
 		return false
 	}
+	if ws.MarkOffsetXMM != 0 || ws.MarkOffsetYMM != 0 {
+		return false
+	}
 	if ws.Paper.WidthMM != 210 || ws.Paper.HeightMM != 297 {
 		return false
 	}

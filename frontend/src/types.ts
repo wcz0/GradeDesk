@@ -129,6 +129,8 @@ export interface QuestionResult {
   needs_review: boolean;
   review_reason?: string;
   crop_edge_risk?: boolean;
+  primary?: ReadingItem;
+  dual_review?: DualReviewRecord;
 }
 
 export interface BatchSummary {
@@ -145,6 +147,8 @@ export interface WorkspaceState {
   subject_name: string;
   paper: PaperSize;
   cal_shifts: number[];
+  mark_offset_x_mm?: number;
+  mark_offset_y_mm?: number;
   questions: Question[];
   results: QuestionResult[];
   sheets: SheetPage[];
@@ -282,6 +286,76 @@ export interface ProjectRecentInfo {
   name: string;
   updated_at: string;
   missing: boolean;
+}
+
+export interface ReadingItem {
+  id: string;
+  transcription: string;
+  uncertain?: boolean;
+  is_blank?: boolean;
+  revision_state?: string;
+  verdict?: Verdict | string;
+  reason?: string;
+  answer_bbox?: NormBox;
+  request_failed?: boolean;
+}
+
+export interface DualReviewRecord {
+  status: string;
+  primary: ReadingItem;
+  secondary: ReadingItem;
+  both_wrong?: boolean;
+  note?: string;
+  final_verdict?: Verdict | string;
+}
+
+export interface ReviewQuestion {
+  id: string;
+  ordinal: number;
+  page: number;
+  type?: string;
+  prompt?: string;
+  answer?: string;
+  rubric?: string;
+  mark_box: NormBox;
+  has_result: boolean;
+  verdict?: string;
+  pending: boolean;
+  transcription?: string;
+  review_reason?: string;
+  crop_edge_risk?: boolean;
+  primary?: ReadingItem;
+  dual_review?: DualReviewRecord;
+  overridden: boolean;
+  can_undo: boolean;
+  can_restore: boolean;
+  teacher_verdict?: string;
+}
+
+export interface ReviewPaper {
+  id: string;
+  label: string;
+  student_name?: string;
+  student_no?: string;
+  excluded: boolean;
+  exclude_reason?: string;
+  status: string;
+  error?: string;
+  pages: PaperPageState[];
+  summary?: BatchSummary;
+  questions: ReviewQuestion[];
+}
+
+export interface ReviewState {
+  title: string;
+  subject_name?: string;
+  paper: PaperSize;
+  cal_shifts: number[];
+  offset_x_mm: number;
+  offset_y_mm: number;
+  source: 'papers' | 'workspace' | string;
+  updated_at: string;
+  papers: ReviewPaper[];
 }
 
 export interface ProjectHomeState {

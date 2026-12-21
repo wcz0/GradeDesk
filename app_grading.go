@@ -155,18 +155,24 @@ func (a *App) ImportPaperStack(paths []string, duplex bool) (store.WorkspaceStat
 	return ws, nil
 }
 
-// GetPaperPagePreview 返回指定试卷某页（从 0 开始）的缩略图 JPEG Data URL。
+// GetPaperPagePreview 返回指定试卷某页（从 0 开始）的缩略图 JPEG Data URL；
+// 工作区虚拟卷（workspace）回退到第 1 步底图页面，用于第 4 步原卷核对预览。
 func (a *App) GetPaperPagePreview(paperID string, pageIndex, maxEdge int) (string, error) {
 	ws := a.state.LoadWorkspace()
-	idx := findPaperIndex(ws.Papers, paperID)
-	if idx < 0 {
-		return "", errors.New("未找到对应的学生试卷。")
+	var pages []grading.PaperPageState
+	if strings.TrimSpace(paperID) == reviewWorkspacePaperID {
+		pages = workspaceReviewPages(ws)
+	} else {
+		idx := findPaperIndex(ws.Papers, paperID)
+		if idx < 0 {
+			return "", errors.New("未找到对应的学生试卷。")
+		}
+		pages = ws.Papers[idx].Pages
 	}
-	paper := ws.Papers[idx]
-	if pageIndex < 0 || pageIndex >= len(paper.Pages) {
+	if pageIndex < 0 || pageIndex >= len(pages) {
 		return "", errors.New("试卷页码超出范围。")
 	}
-	raw, err := os.ReadFile(paper.Pages[pageIndex].Path)
+	raw, err := os.ReadFile(pages[pageIndex].Path)
 	if err != nil {
 		return "", fmt.Errorf("无法读取试卷页面文件：%w", err)
 	}

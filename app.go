@@ -303,18 +303,14 @@ func (a *App) RunLiveGrading(imagePath string) (GradingRunOutput, error) {
 // OverrideVerdict 老师在疑点快刷界面人工改判并保存结果。
 func (a *App) OverrideVerdict(questionID string, verdict string) (GradingRunOutput, error) {
 	v := grading.Verdict(strings.TrimSpace(verdict))
-	switch v {
-	case grading.VerdictCorrect, grading.VerdictIncorrect, grading.VerdictPartial, grading.VerdictBlank, grading.VerdictNeedsReview:
-	default:
+	if !grading.ValidVerdict(v) {
 		return GradingRunOutput{}, fmt.Errorf("不支持的判分结论：%s", verdict)
 	}
 	ws := a.state.LoadWorkspace()
 	found := false
 	for i := range ws.Results {
 		if ws.Results[i].QuestionID == questionID {
-			ws.Results[i].Verdict = v
-			ws.Results[i].NeedsReview = (v == grading.VerdictNeedsReview)
-			ws.Results[i].ReviewReason = "教师已人工确认"
+			ws.Results[i].ApplyTeacherVerdict(v)
 			found = true
 			break
 		}
@@ -329,32 +325,17 @@ func (a *App) OverrideVerdict(questionID string, verdict string) (GradingRunOutp
 	return GradingRunOutput{Workspace: ws, Summary: grading.SummarizeResults(ws.Results)}, nil
 }
 
-// ExportOverlayPDF 根据当前已确认的批改结果与校准偏移导出仅含红勾/红圈的原纸套印 PDF。
+// ExportOverlayPDF 根据当前已确认的批改结果、整批 X/Y 偏移与校准偏移导出仅含红勾/红圈的原纸套印 PDF。
 func (a *App) ExportOverlayPDF(filename string) (string, error) {
 	ws := a.state.LoadWorkspace()
 	if len(ws.Results) == 0 {
 		return "", errors.New("当前没有可导出的批改结果，请先运行批改或离线体验。")
 	}
-	qMap := make(map[string]domain.Question, len(ws.Questions))
-	for _, q := range ws.Questions {
-		qMap[q.ID] = q
-	}
-	marks := make([]pdf.MarkItem, 0, len(ws.Results))
-	for i, r := range ws.Results {
-		box := domain.NormBox{0.70, 0.14 + float64(i%8)*0.09, 0.78, 0.18 + float64(i%8)*0.09}
-		if q, ok := qMap[r.QuestionID]; ok && q.MarkBox != nil {
-			box = *q.MarkBox
-		}
-		marks = append(marks, pdf.MarkItem{
-			QuestionID: r.QuestionID,
-			Verdict:    string(r.Verdict),
-			MarkBox:    box,
-		})
-	}
+	sheets := buildReviewOverlaySheets(ws, ws.Results, len(printAvailablePages(ws)))
 	data := pdf.WriteOverlayPDF(
-		[]pdf.OverlaySheet{{SheetNo: 1, Marks: marks}},
+		sheets,
 		ws.Paper,
-		[2]float64{0, 0},
+		[2]float64{ws.MarkOffsetXMM, ws.MarkOffsetYMM},
 		ws.CalShifts,
 		pdf.DuplexNone,
 	)

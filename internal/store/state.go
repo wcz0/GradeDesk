@@ -3,6 +3,7 @@ package store
 
 import (
 	"encoding/json"
+	"math"
 	"os"
 	"path/filepath"
 	"sync"
@@ -53,17 +54,37 @@ type SheetState struct {
 
 // WorkspaceState 保存当前正在批改的一批作业闭环状态（题目、批改结果、套印参数、校准偏移、底图页面）。
 type WorkspaceState struct {
-	Title       string                   `json:"title"`
-	SubjectName string                   `json:"subject_name"`
-	Paper       domain.PaperSize         `json:"paper"`
-	CalShifts   []float64                `json:"cal_shifts"`
-	Questions   []domain.Question        `json:"questions"`
-	Results     []grading.QuestionResult `json:"results"`
-	Sheets      []SheetState             `json:"sheets"`
-	Papers      []grading.PaperState     `json:"papers"`
-	GradingMode string                   `json:"grading_mode,omitempty"`
-	LastRunMode string                   `json:"last_run_mode"` // "" | "live" | "demo"
-	UpdatedAt   string                   `json:"updated_at"`
+	Title       string           `json:"title"`
+	SubjectName string           `json:"subject_name"`
+	Paper       domain.PaperSize `json:"paper"`
+	CalShifts   []float64        `json:"cal_shifts"`
+	// MarkOffsetXMM / MarkOffsetYMM 为整批套印批注的全局 X/Y 微调偏移（毫米），预览与套印导出共用。
+	MarkOffsetXMM float64                  `json:"mark_offset_x_mm"`
+	MarkOffsetYMM float64                  `json:"mark_offset_y_mm"`
+	Questions     []domain.Question        `json:"questions"`
+	Results       []grading.QuestionResult `json:"results"`
+	Sheets        []SheetState             `json:"sheets"`
+	Papers        []grading.PaperState     `json:"papers"`
+	GradingMode   string                   `json:"grading_mode,omitempty"`
+	LastRunMode   string                   `json:"last_run_mode"` // "" | "live" | "demo"
+	UpdatedAt     string                   `json:"updated_at"`
+}
+
+// MaxMarkOffsetMM 为整批套印批注单轴偏移的上限（毫米）。
+const MaxMarkOffsetMM = 25.0
+
+// normalizeMarkOffset 将读取到的偏移规范到合法范围（非法值归零，超限值截断）。
+func normalizeMarkOffset(v float64) float64 {
+	if math.IsNaN(v) || math.IsInf(v, 0) {
+		return 0
+	}
+	if v > MaxMarkOffsetMM {
+		return MaxMarkOffsetMM
+	}
+	if v < -MaxMarkOffsetMM {
+		return -MaxMarkOffsetMM
+	}
+	return v
 }
 
 // DefaultWorkspace 返回空白默认工作区（A4 纸型）。
@@ -163,6 +184,8 @@ func normalizeWorkspace(ws WorkspaceState) WorkspaceState {
 	if len(ws.CalShifts) != 4 && len(ws.CalShifts) != 6 {
 		ws.CalShifts = []float64{0, 0, 0, 0}
 	}
+	ws.MarkOffsetXMM = normalizeMarkOffset(ws.MarkOffsetXMM)
+	ws.MarkOffsetYMM = normalizeMarkOffset(ws.MarkOffsetYMM)
 	if ws.Questions == nil {
 		ws.Questions = []domain.Question{}
 	}
