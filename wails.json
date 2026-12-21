@@ -4,17 +4,17 @@
   "outputfilename": "GradeDesk",
   "frontend:dir": "frontend",
   "frontend:dist": "frontend/dist",
-  "frontend:install": "",
-  "frontend:build": "",
-  "frontend:dev:watcher": "",
-  "frontend:dev:serverUrl": "",
+  "frontend:install": "pnpm install",
+  "frontend:build": "pnpm build",
+  "frontend:dev:watcher": "pnpm dev",
+  "frontend:dev:serverUrl": "auto",
   "author": {
     "name": "GradeDesk Contributors",
     "email": ""
   },
   "info": {
     "productName": "纸羽 GradeDesk",
-    "productVersion": "3.0.0-alpha.7-go.4",
+    "productVersion": "3.0.0-alpha.7-go.5",
     "comments": "Go + Wails 跨平台重构版（基于 edyeen/GradeDesk cd4caeb）"
   }
 }

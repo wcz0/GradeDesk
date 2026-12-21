@@ -2,7 +2,14 @@
 
 以下记录 `feat/go-wails-rewrite` 分支的 Go + Wails 重构进展。原版历史版本（`v2.0` / `v3.0.0-alpha.7`）见 `main` 分支。
 
-## 3.0.0-alpha.7-go.4（未发布）
+## 3.0.0-alpha.7-go.5（未发布）
+
+- 完成 M4（关联 `GDESK-10`）：搭建模块化 **React 19 + TypeScript + Vite 6 + Tailwind v4** 前端（`frontend/src/views/`），直接通过 Wails Bindings 调用 Go 后端，彻底移除 localhost HTTP 与 Token 握手。
+- 包含工作台概览、局域网手机临时采集、学科规则包校验、多厂商模型中心、班级名单与卷头配对/CSV 导出、统一纸张校准与五点校准测试纸导出 6 个视图。
+- `app.go` 补充 `SetClassArchived`、`SaveClassStudents`、`ExportGradesCSV`、`CheckDeprecatedModel`、`StartMobileUpload` / `StopMobileUpload` / `GetMobileUploadStatus` 薄门面方法，并新增 `app_test.go` 端到端门面测试；`main.go` 接入 `OnShutdown` 自动优雅停止局域网上传服务。
+- 更新 `wails.json` 与 `.github/workflows/ci.yml` 实现前端构建 + 三端测试 + Windows 单文件校验流水线。
+
+## 3.0.0-alpha.7-go.4
 
 - 新增 `internal/grading`（关联 `GDESK-8`）：并发题组批改流水线、单选/判断/拼写本地确定性判分、局部容错 JSON 解码、划改/裁边墨迹风险升级、双模型独立复核仲裁（含“两次均明确判错即使转录不同仍按错题结算”）。
 - 新增 `internal/classroom`（关联 `GDESK-9`）：班级名单精准/单字容错/同分歧义识别匹配与 UTF-8 BOM 成绩单 CSV 导出（兼容 Windows Excel）。

@@ -1,0 +1,73 @@
+import type {
+  CalPoint,
+  Classroom,
+  DeprecatedModelCheck,
+  MatchResult,
+  MobileUploadStatus,
+  PaperSize,
+  ProviderSpec,
+  Student,
+  SubjectPack,
+  SystemInfo,
+} from './types';
+
+interface WailsAppBridge {
+  GetSystemInfo(): Promise<SystemInfo>;
+  ListSubjectPresets(): Promise<SubjectPack[]>;
+  ValidateSubjectPackJSON(raw: string): Promise<SubjectPack>;
+  ListClasses(includeArchived: boolean): Promise<Classroom[]>;
+  CreateClass(name: string): Promise<string>;
+  SetClassArchived(classID: string, archived: boolean): Promise<void>;
+  SaveClassStudents(classID: string, students: Student[]): Promise<void>;
+  MatchRosterHeader(classID: string, headerText: string): Promise<MatchResult>;
+  ExportGradesCSV(classID: string, filename: string): Promise<string>;
+  ComputeCalibrationPoint(x: number, y: number, paper: PaperSize, shifts: number[]): Promise<CalPoint>;
+  ExportCalibrationSheetPDF(paper: PaperSize, filename: string): Promise<string>;
+  ListLLMProviders(): Promise<ProviderSpec[]>;
+  ValidateLLMEndpoint(rawURL: string): Promise<string>;
+  CheckDeprecatedModel(modelID: string): Promise<DeprecatedModelCheck>;
+  StartMobileUpload(): Promise<MobileUploadStatus>;
+  StopMobileUpload(): Promise<void>;
+  GetMobileUploadStatus(): Promise<MobileUploadStatus>;
+}
+
+declare global {
+  interface Window {
+    go?: {
+      main?: {
+        App?: WailsAppBridge;
+      };
+    };
+  }
+}
+
+function bridge(): WailsAppBridge {
+  const app = window.go?.main?.App;
+  if (!app) {
+    throw new Error('未检测到 Wails 原生后端绑定，请在 GradeDesk 桌面窗口中打开。');
+  }
+  return app;
+}
+
+export const backend = {
+  isReady: () => Boolean(window.go?.main?.App),
+  getSystemInfo: () => bridge().GetSystemInfo(),
+  listSubjectPresets: () => bridge().ListSubjectPresets(),
+  validateSubjectPackJSON: (raw: string) => bridge().ValidateSubjectPackJSON(raw),
+  listClasses: (includeArchived = false) => bridge().ListClasses(includeArchived),
+  createClass: (name: string) => bridge().CreateClass(name),
+  setClassArchived: (classID: string, archived: boolean) => bridge().SetClassArchived(classID, archived),
+  saveClassStudents: (classID: string, students: Student[]) => bridge().SaveClassStudents(classID, students),
+  matchRosterHeader: (classID: string, headerText: string) => bridge().MatchRosterHeader(classID, headerText),
+  exportGradesCSV: (classID: string, filename: string) => bridge().ExportGradesCSV(classID, filename),
+  computeCalibrationPoint: (x: number, y: number, paper: PaperSize, shifts: number[]) =>
+    bridge().ComputeCalibrationPoint(x, y, paper, shifts),
+  exportCalibrationSheetPDF: (paper: PaperSize, filename: string) =>
+    bridge().ExportCalibrationSheetPDF(paper, filename),
+  listLLMProviders: () => bridge().ListLLMProviders(),
+  validateLLMEndpoint: (rawURL: string) => bridge().ValidateLLMEndpoint(rawURL),
+  checkDeprecatedModel: (modelID: string) => bridge().CheckDeprecatedModel(modelID),
+  startMobileUpload: () => bridge().StartMobileUpload(),
+  stopMobileUpload: () => bridge().StopMobileUpload(),
+  getMobileUploadStatus: () => bridge().GetMobileUploadStatus(),
+};

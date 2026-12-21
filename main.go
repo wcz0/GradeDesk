@@ -6,9 +6,8 @@ import (
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
-	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
-
 	"github.com/wcz0/gradedesk/internal/version"
+	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
 )
 
 //go:embed all:frontend/dist
@@ -20,12 +19,13 @@ func main() {
 		Title:     version.AppTitle,
 		Width:     1180,
 		Height:    760,
-		MinWidth:  840,
-		MinHeight: 560,
+		MinWidth:  880,
+		MinHeight: 580,
 		AssetServer: &assetserver.Options{
 			Assets: assets,
 		},
-		OnStartup: app.startup,
+		OnStartup:  app.startup,
+		OnShutdown: app.shutdown,
 		Bind: []any{
 			app,
 		},

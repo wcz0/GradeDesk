@@ -12,7 +12,7 @@ GradeDesk/
 ├── main.go                # Wails v2 入口（内嵌 frontend/dist）
 ├── wails.json             # Wails 构建配置
 ├── go.mod / go.sum        # Go 模块依赖（免 CGO）
-├── frontend/dist/         # 内嵌 Web 前端
+├── frontend/              # React 19 + TypeScript + Tailwind v4（Wails Bindings 直连 Go）
 ├── internal/
 │   ├── classroom/         # 班级名单精确/模糊/歧义配对与 UTF-8 BOM 成绩 CSV 导出
 │   ├── domain/            # 强类型领域模型（兼容上游 v2 项目快照）

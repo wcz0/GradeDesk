@@ -12,8 +12,9 @@ bin/
 *.test
 coverage.out
 
-# Generated Wails frontend bindings
+# Generated Wails frontend bindings & dependencies
 frontend/wailsjs/
+frontend/node_modules/
 
 # Local runtime & private user data (never commit)
 *.sqlite3*
