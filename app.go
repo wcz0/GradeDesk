@@ -56,9 +56,10 @@ type SystemInfo struct {
 
 // MobileUploadStatus 描述局域网手机临时上传服务状态。
 type MobileUploadStatus struct {
-	Running bool     `json:"running"`
-	URL     string   `json:"url"`
-	Files   []string `json:"files"`
+	Running   bool     `json:"running"`
+	URL       string   `json:"url"`
+	QRDataURL string   `json:"qr_data_url,omitempty"`
+	Files     []string `json:"files"`
 }
 
 // DeprecatedModelCheck 返回模型退役检查结果。
@@ -654,7 +655,8 @@ func (a *App) StartMobileUpload() (MobileUploadStatus, error) {
 	a.mobileMu.Lock()
 	defer a.mobileMu.Unlock()
 	if a.receiver != nil {
-		return MobileUploadStatus{Running: true, URL: a.receiver.URL(), Files: a.receiver.Files()}, nil
+		qr, _ := mobile.QRCodeDataURL(a.receiver.URL(), 240)
+		return MobileUploadStatus{Running: true, URL: a.receiver.URL(), QRDataURL: qr, Files: a.receiver.Files()}, nil
 	}
 	host := detectLANIP()
 	folder := filepath.Join(a.dataDir, "uploads", time.Now().Format("20060102-150405"))
@@ -663,7 +665,8 @@ func (a *App) StartMobileUpload() (MobileUploadStatus, error) {
 		return MobileUploadStatus{}, err
 	}
 	a.receiver = r
-	return MobileUploadStatus{Running: true, URL: r.URL(), Files: r.Files()}, nil
+	qr, _ := mobile.QRCodeDataURL(r.URL(), 240)
+	return MobileUploadStatus{Running: true, URL: r.URL(), QRDataURL: qr, Files: r.Files()}, nil
 }
 
 // StopMobileUpload 停止局域网临时上传服务。
@@ -687,7 +690,8 @@ func (a *App) GetMobileUploadStatus() MobileUploadStatus {
 	if a.receiver == nil {
 		return MobileUploadStatus{Running: false, Files: []string{}}
 	}
-	return MobileUploadStatus{Running: true, URL: a.receiver.URL(), Files: a.receiver.Files()}
+	qr, _ := mobile.QRCodeDataURL(a.receiver.URL(), 240)
+	return MobileUploadStatus{Running: true, URL: a.receiver.URL(), QRDataURL: qr, Files: a.receiver.Files()}
 }
 
 func loadAndNormalizeSheetImage(path string, paper domain.PaperSize) ([]byte, error) {

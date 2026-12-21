@@ -74,4 +74,10 @@ func TestReceiverSecurityAndUpload(t *testing.T) {
 	if len(r.Files()) != 1 {
 		t.Fatalf("expected 1 saved file, got %d", len(r.Files()))
 	}
+
+	// 二维码生成应返回有效 PNG Data URL。
+	qr, err := QRCodeDataURL(r.URL(), 200)
+	if err != nil || !strings.HasPrefix(qr, "data:image/png;base64,") {
+		t.Fatalf("unexpected QR data URL: %q err=%v", qr, err)
+	}
 }

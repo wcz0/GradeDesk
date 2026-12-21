@@ -84,10 +84,26 @@ export function UploadView({ onNotify }: { onNotify: (msg: string) => void }) {
         </div>
 
         {status.running && (
-          <div className="mt-5 rounded-xl border border-teal-200 bg-teal-50/70 p-4">
-            <div className="text-xs font-medium text-teal-800">请在同局域网手机浏览器打开以下一次性地址（勿外泄）：</div>
-            <div className="mt-2 select-all break-all rounded-lg bg-white px-3 py-2 font-mono text-xs text-slate-800 ring-1 ring-teal-200">
-              {status.url}
+          <div className="mt-5 flex flex-wrap items-center gap-5 rounded-xl border border-teal-200 bg-teal-50/70 p-4">
+            {status.qr_data_url && (
+              <div className="shrink-0 rounded-xl bg-white p-2.5 shadow-xs ring-1 ring-teal-200">
+                <img
+                  src={status.qr_data_url}
+                  alt="手机扫码上传二维码"
+                  className="h-44 w-44 object-contain"
+                />
+              </div>
+            )}
+            <div className="min-w-0 flex-1">
+              <div className="text-xs font-medium text-teal-900">
+                用同一局域网手机扫码，或打开以下一次性地址（请勿分享二维码）：
+              </div>
+              <div className="mt-2 select-all break-all rounded-lg bg-white px-3 py-2 font-mono text-xs text-slate-800 ring-1 ring-teal-200">
+                {status.url}
+              </div>
+              <p className="mt-2 text-[11px] text-teal-700">
+                上传完成后请及时点击「停止服务」，临时地址将立即失效。
+              </p>
             </div>
           </div>
         )}

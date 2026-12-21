@@ -78,6 +78,7 @@ export interface DeprecatedModelCheck {
 export interface MobileUploadStatus {
   running: boolean;
   url: string;
+  qr_data_url?: string;
   files: string[];
 }
 
