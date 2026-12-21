@@ -2,7 +2,14 @@
 
 以下记录 `feat/go-wails-rewrite` 分支的 Go + Wails 重构进展。原版历史版本（`v2.0` / `v3.0.0-alpha.7`）见 `main` 分支。
 
-## 3.0.0-alpha.7-go.3（未发布）
+## 3.0.0-alpha.7-go.4（未发布）
+
+- 新增 `internal/grading`（关联 `GDESK-8`）：并发题组批改流水线、单选/判断/拼写本地确定性判分、局部容错 JSON 解码、划改/裁边墨迹风险升级、双模型独立复核仲裁（含“两次均明确判错即使转录不同仍按错题结算”）。
+- 新增 `internal/classroom`（关联 `GDESK-9`）：班级名单精准/单字容错/同分歧义识别匹配与 UTF-8 BOM 成绩单 CSV 导出（兼容 Windows Excel）。
+- 新增 `internal/mobile`（关联 `GDESK-9`）：纯 Go 临时随机路由局域网上传服务（限定 20 MB/张、512 MB 总量、160 张、64 MP 及真实 JPEG/PNG 头部校验）。
+- `app.go` 新增 `MatchRosterHeader` 绑定方法。
+
+## 3.0.0-alpha.7-go.3
 
 - 新增纯 Go 图像处理模块 `internal/vision`（零 OpenCV / 零 CGO，关联 `GDESK-5`）：灰度化、大津法阈值、双线性缩放/旋转/归一化裁图、精确 3×3 单应矩阵与透视拉正、光照阴影均衡、裁边墨迹风险检测（`InkNearCropEdge`）及低分辨率平移配准。
 - 新增纯 Go PDF 模块 `internal/pdf`（零外部 DLL/exe，关联 `GDESK-6`）：支持矢量红勾/红圈/红叉套印 PDF（强制 `/PrintScaling /None`、双面翻页偏好与 `Sheet-001` 标签）、五点统一校准测试纸、JPEG 封装电子卷及扫描版 PDF 内嵌 JPEG 抽取。

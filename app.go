@@ -4,6 +4,7 @@ import (
 	"context"
 	"path/filepath"
 
+	"github.com/wcz0/gradedesk/internal/classroom"
 	"github.com/wcz0/gradedesk/internal/domain"
 	"github.com/wcz0/gradedesk/internal/llm"
 	"github.com/wcz0/gradedesk/internal/pdf"
@@ -108,4 +109,18 @@ func (a *App) ExportCalibrationSheetPDF(paper domain.PaperSize, filename string)
 		return "", err
 	}
 	return target, nil
+}
+
+// MatchRosterHeader 根据卷头识别文本匹配班级名单中的学生候选。
+func (a *App) MatchRosterHeader(classID, headerText string) (classroom.MatchResult, error) {
+	items, err := a.classrooms.List(true)
+	if err != nil {
+		return classroom.MatchResult{}, err
+	}
+	for _, c := range items {
+		if c.ID == classID {
+			return classroom.MatchRoster(c.Students, headerText), nil
+		}
+	}
+	return classroom.MatchResult{Status: classroom.MatchNone, Reason: "未找到对应班级"}, nil
 }

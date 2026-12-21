@@ -14,8 +14,11 @@ GradeDesk/
 ├── go.mod / go.sum        # Go 模块依赖（免 CGO）
 ├── frontend/dist/         # 内嵌 Web 前端
 ├── internal/
+│   ├── classroom/         # 班级名单精确/模糊/歧义配对与 UTF-8 BOM 成绩 CSV 导出
 │   ├── domain/            # 强类型领域模型（兼容上游 v2 项目快照）
+│   ├── grading/           # 并发题组批改流水线、本地规则判分与双模型独立复核仲裁
 │   ├── llm/               # 多厂商模型目录、URL 校验、Key 池、预算熔断、缓存与客户端
+│   ├── mobile/            # 纯 Go 临时随机路由局域网照片上传服务
 │   ├── pdf/               # 纯 Go 矢量套印 PDF、五点校准测试纸与扫描 JPEG 抽取
 │   ├── printcal/          # 4/6 参数物理套印校准逆变换与靶点/原纸编号解析
 │   ├── store/             # 纯 Go SQLite（modernc.org/sqlite）班级库与原子项目存储
