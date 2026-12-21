@@ -3,11 +3,33 @@ package store
 import (
 	"encoding/json"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/wcz0/gradedesk/internal/domain"
 	"github.com/wcz0/gradedesk/internal/subjects"
 )
+
+func TestDefaultDataDirUsesGradeDeskGo(t *testing.T) {
+	dir, err := DefaultDataDir()
+	if err != nil {
+		t.Fatalf("DefaultDataDir failed: %v", err)
+	}
+	if filepath.Base(dir) != "GradeDesk-go" {
+		t.Fatalf("expected data dir base GradeDesk-go, got %q", dir)
+	}
+	if runtime.GOOS == "windows" {
+		loc := t.TempDir()
+		t.Setenv("LOCALAPPDATA", loc)
+		dir, err = DefaultDataDir()
+		if err != nil {
+			t.Fatalf("DefaultDataDir failed: %v", err)
+		}
+		if want := filepath.Join(loc, "GradeDesk-go"); dir != want {
+			t.Fatalf("expected %q, got %q", want, dir)
+		}
+	}
+}
 
 func TestClassRegisterCRUDAndOptimisticLock(t *testing.T) {
 	reg := NewClassRegister(filepath.Join(t.TempDir(), "classrooms.sqlite3"))

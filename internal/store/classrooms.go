@@ -17,18 +17,19 @@ import (
 	"github.com/wcz0/gradedesk/internal/domain"
 )
 
-// DefaultDataDir 返回跨平台本机数据目录（Windows %LOCALAPPDATA%\GradeDesk，macOS/Linux 标准配置目录）。
+// DefaultDataDir 返回跨平台本机数据目录（Windows %LOCALAPPDATA%\GradeDesk-go，macOS/Linux 标准配置目录）。
+// 使用 GradeDesk-go 与旧版原项目的数据目录隔离，避免互相覆盖。
 func DefaultDataDir() (string, error) {
 	if runtime.GOOS == "windows" {
 		if loc := os.Getenv("LOCALAPPDATA"); loc != "" {
-			return filepath.Join(loc, "GradeDesk"), nil
+			return filepath.Join(loc, "GradeDesk-go"), nil
 		}
 	}
 	cfgDir, err := os.UserConfigDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(cfgDir, "GradeDesk"), nil
+	return filepath.Join(cfgDir, "GradeDesk-go"), nil
 }
 
 // ClassRegister 管理本地 classrooms.sqlite3，表结构与上游 core/classrooms.py 完全兼容。

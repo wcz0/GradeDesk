@@ -4,6 +4,7 @@
 
 ## 0.1.0（未发布）
 
+- 本机默认数据目录改为 `GradeDesk-go`（Windows `%LOCALAPPDATA%\GradeDesk-go`，macOS/Linux 配置目录同步），避免与旧版原项目共用数据目录互相覆盖。
 - 局域网手机临时上传新增二维码生成与扫码展示（纯 Go `skip2/go-qrcode` 离线生成 PNG Data URL，无需外网）。
 - 打包应用名统一调整为 `GradeDesk-go`（Windows：`GradeDesk-go.exe`，macOS：`GradeDesk-go.app`，Linux：`GradeDesk-go`），版本号重置为 `0.1.0`，并同步更新 `ci.yml` 与 `release.yml` 发布产物命名。
 
