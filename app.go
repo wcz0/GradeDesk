@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"github.com/wcz0/gradedesk/internal/classroom"
@@ -549,9 +550,16 @@ func (a *App) resolveSubjectPack(name string) (*domain.SubjectPack, error) {
 
 // ── 班级与名单 ──
 
-// ListClasses 返回本地 SQLite 中的班级列表。
+// ListClasses 返回本地 SQLite 中的班级列表，并按学号排序（暂无学号的学生保留在末尾）。
 func (a *App) ListClasses(includeArchived bool) ([]domain.Classroom, error) {
-	return a.classrooms.List(includeArchived)
+	items, err := a.classrooms.List(includeArchived)
+	if err != nil {
+		return nil, err
+	}
+	for i := range items {
+		items[i].Students = classroom.OrderedRosterStudents(items[i].Students)
+	}
+	return items, nil
 }
 
 // CreateClass 创建新班级并返回班级 ID。
@@ -564,15 +572,36 @@ func (a *App) SetClassArchived(classID string, archived bool) error {
 	return a.classrooms.SetArchived(classID, archived)
 }
 
-// SaveClassStudents 使用乐观锁更新指定班级学生名单。
+// SaveClassStudents 归一化并去重学生名单后使用乐观锁写回；学号不同的同名同学分别保留，无学号学生不会被丢弃。
 func (a *App) SaveClassStudents(classID string, students []domain.Student) error {
 	items, err := a.classrooms.List(true)
 	if err != nil {
 		return err
 	}
+	normalized := make([]domain.Student, 0, len(students))
+	for _, s := range students {
+		name := strings.TrimSpace(s.Name)
+		if name == "" {
+			continue
+		}
+		id := strings.TrimSpace(s.ID)
+		if id == "" {
+			id = strings.ReplaceAll(uuid.NewString(), "-", "")
+		}
+		normalized = append(normalized, domain.Student{
+			ID:     id,
+			Name:   name,
+			Number: strings.TrimSpace(s.Number),
+			Note:   s.Note,
+		})
+	}
+	normalized, _ = classroom.DeduplicateStudents(normalized)
+	if err := classroom.ValidateUniqueStudentNumbers(normalized); err != nil {
+		return err
+	}
 	for _, c := range items {
 		if c.ID == classID {
-			return a.classrooms.ReplaceStudents(c, students)
+			return a.classrooms.ReplaceStudents(c, normalized)
 		}
 	}
 	return errors.New("未找到对应班级。")

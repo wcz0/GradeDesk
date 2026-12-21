@@ -16,6 +16,8 @@ import type {
   ProviderSpec,
   Question,
   ReviewState,
+  RosterImportResult,
+  RosterPreviewResponse,
   Student,
   SubjectPack,
   SubjectPreset,
@@ -79,6 +81,9 @@ interface WailsAppBridge {
   SaveClassStudents(classID: string, students: Student[]): Promise<void>;
   MatchRosterHeader(classID: string, headerText: string): Promise<MatchResult>;
   ExportGradesCSV(classID: string, filename: string): Promise<string>;
+  PickRosterFile(): Promise<string>;
+  PreviewRosterImport(classID: string, path: string): Promise<RosterPreviewResponse>;
+  ImportRoster(classID: string, path: string, sheetName: string, allowConflicts: boolean): Promise<RosterImportResult>;
   ComputeCalibrationPoint(x: number, y: number, paper: PaperSize, shifts: number[]): Promise<CalPoint>;
   ExportCalibrationSheetPDF(paper: PaperSize, filename: string): Promise<string>;
   ListLLMProviders(): Promise<ProviderSpec[]>;
@@ -200,6 +205,10 @@ export const backend = {
   saveClassStudents: (classID: string, students: Student[]) => bridge().SaveClassStudents(classID, students),
   matchRosterHeader: (classID: string, headerText: string) => bridge().MatchRosterHeader(classID, headerText),
   exportGradesCSV: (classID: string, filename: string) => bridge().ExportGradesCSV(classID, filename),
+  pickRosterFile: () => bridge().PickRosterFile(),
+  previewRosterImport: (classID: string, path: string) => bridge().PreviewRosterImport(classID, path),
+  importRoster: (classID: string, path: string, sheetName: string, allowConflicts: boolean) =>
+    bridge().ImportRoster(classID, path, sheetName, allowConflicts),
   computeCalibrationPoint: (x: number, y: number, paper: PaperSize, shifts: number[]) =>
     bridge().ComputeCalibrationPoint(x, y, paper, shifts),
   exportCalibrationSheetPDF: (paper: PaperSize, filename: string) =>

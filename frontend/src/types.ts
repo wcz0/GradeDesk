@@ -52,6 +52,39 @@ export interface MatchResult {
   candidates?: Student[];
 }
 
+export interface RosterConflict {
+  number: string;
+  previous_name: string;
+  incoming_name: string;
+}
+
+export interface RosterSheetPreview {
+  name: string;
+  count: number;
+  samples: string[];
+  source_columns: string[];
+  duplicates_removed: number;
+  conflicts: RosterConflict[];
+  error?: string | null;
+}
+
+export interface RosterPreviewResponse {
+  class_id: string;
+  class_name: string;
+  sheets: RosterSheetPreview[];
+}
+
+export interface RosterImportResult {
+  id: string;
+  sheet: string;
+  sheets: string[];
+  count: number;
+  duplicates_removed: number;
+  source_columns: string[];
+  conflicts: RosterConflict[];
+  students: Student[];
+}
+
 export interface ModelSpec {
   id: string;
   label: string;
