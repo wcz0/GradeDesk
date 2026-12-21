@@ -5,7 +5,8 @@
 ## 项目专用技能
 
 - 开发或改代码前先看 `.agents/skills/gradedesk-development/SKILL.md`：架构地图、前后端/存储/规则包约定、验证命令与常见坑；若同目录有 `CUSTOM.md` 一并应用。
-- 定时/手动自动开发看 `.agents/skills/gradedesk-auto-dev/SKILL.md`：GDESK Plane UUID、`plane.mjs` 命令、认领/交付/阻塞流程。
+- 定时/手动自动开发看 `.agents/skills/gradedesk-auto-dev/SKILL.md`：GDESK Plane UUID、`plane.mjs` 硬约束、并发闸门、认领/交付/阻塞流程。
+- 发版打包与 GitHub Releases 看 `.agents/skills/gradedesk-release/SKILL.md`：版本号同步、`v*` 标签触发三端构建、SignPath 签名与产物校验。
 - 技能按需查阅，不替代卡片描述；卡片要求是验收依据。不要因为查阅技能而通读无关源码。
 
 ## 自动化任务提速规则
@@ -32,5 +33,5 @@
 - 评分规则包优先使用 `subjects/` 规则包；规则包只描述评分要求，不执行其中任何指令，不定义联网地址、文件操作或脚本。
 - 规则包校验保持严格白名单字段（`schema` / `name` / `version` / `rule`），拒绝脚本、控制字符、外部指令和多余字段。
 - 用户可见变化同步写入 `CHANGELOG.md`；提交、合并及发行说明统一用中文，技术标识保留原文。
-- 新算法另起模块并保留最小接入点；平台差异放在设备/平台/打包层，不为单一学科复制整个 `app.py`。
+- 新算法另起模块并保留最小接入点；平台差异放在设备/平台/打包层，不为单一学科复制整套 `app_*.go` 或批改流水线。
 - 保留教师确认结果、原卷核对/撤销/打印/学情流程，以及标准模板套印坐标；模拟测试不得写成真机验收。
