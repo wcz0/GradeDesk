@@ -4,6 +4,8 @@
 
 ## 3.0.0-alpha.7-go.9（未发布）
 
+- 新增自动发布工作流 `.github/workflows/release.yml`：推送 `v*` 标签或手动触发即可自动构建 Windows / macOS（arm64 & amd64）/ Linux 安装包、生成 `SHA256SUMS.txt` 并发布到 GitHub Releases（产物命名与自动更新器完全匹配）。
+- 预留 **SignPath Foundation** 开源免费 Windows 代码签名步骤：配置 `SIGNPATH_*` Secrets 后自动启用，未配置前可正常发布未签名包。
 - 新增报错捕获与 GitHub Issue 反馈模块 `internal/crashlog`：自动捕获 Go `panic`、前端全局未捕获错误/Promise 异常与 React 渲染崩溃（`ErrorBoundary`），落盘本机 `logs/errors.log`（自动限制 512 KB）。
 - 内置自动脱敏（隐藏 `sk-...`、`Bearer` Token、`api_key` 及 Windows/macOS/Linux 用户名路径），支持复制脱敏报告或一键打开预填好的 GitHub Issue 页面（无内嵌 Token、不静默上传）。
 - 侧边栏新增 **「报错反馈」** 按钮（带未清空异常计数角标）及 `CrashReportModal` 弹窗。
