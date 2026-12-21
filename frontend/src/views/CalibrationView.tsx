@@ -4,6 +4,7 @@ import { backend } from '../api';
 import type { CalPoint, PaperSize } from '../types';
 
 const PRESET_PAPERS: { label: string; size: PaperSize }[] = [
+  { label: 'A3 (297×420 mm)', size: { width_mm: 297, height_mm: 420 } },
   { label: 'A4 (210×297 mm)', size: { width_mm: 210, height_mm: 297 } },
   { label: '16K (195×270 mm)', size: { width_mm: 195, height_mm: 270 } },
   { label: 'B5 (176×250 mm)', size: { width_mm: 176, height_mm: 250 } },
@@ -11,7 +12,7 @@ const PRESET_PAPERS: { label: string; size: PaperSize }[] = [
 ];
 
 export function CalibrationView({ onNotify }: { onNotify: (msg: string) => void }) {
-  const [paper, setPaper] = useState<PaperSize>(PRESET_PAPERS[0].size);
+  const [paper, setPaper] = useState<PaperSize>(PRESET_PAPERS[1].size);
   const [shifts, setShifts] = useState('0, -4, 1, 0');
   const [target, setTarget] = useState({ x: 100, y: 120 });
   const [result, setResult] = useState<CalPoint | null>(null);
