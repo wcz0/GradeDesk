@@ -2,7 +2,13 @@
 
 以下记录 `feat/go-wails-rewrite` 分支的 Go + Wails 重构进展。原版历史版本（`v2.0` / `v3.0.0-alpha.7`）见 `main` 分支。
 
-## 3.0.0-alpha.7-go.7（未发布）
+## 3.0.0-alpha.7-go.8（未发布）
+
+- 移除冗余文件 `SECURITY.md`（数据与隐私说明已合并至 `README.md`）。
+- 新增模型视觉能力检测 `internal/llm/vision_probe.go`：支持内存生成 64×64 纯红 PNG 测试图实测模型识图能力，识别拒绝图片输入、纯文本模型与盲答情况。
+- `app.go` 新增 `TestModelVision`，`SaveModelConfig` 拦截已知纯文本主批改模型；「模型设置」页升级为 **「检测连接与视觉能力」** 并默认选中支持视觉的模型。
+
+## 3.0.0-alpha.7-go.7
 
 - 新增检查更新与自动更新模块 `internal/updater`：以 GitHub Releases（`wcz0/GradeDesk`）最新正式发布为版本源，支持语义化版本对比、按系统架构匹配附件（直跑二进制或 `.zip`）、HTTPS 与可选 SHA-256 摘要校验、跨平台自替换重启（Windows 独立替换脚本 + macOS/Linux 原子重命名）。
 - 更新重启后自动弹出「本次更新内容」对话框（仅展示一次）。

@@ -14,7 +14,7 @@
   },
   "info": {
     "productName": "纸羽 GradeDesk",
-    "productVersion": "3.0.0-alpha.7-go.7",
+    "productVersion": "3.0.0-alpha.7-go.8",
     "comments": "Go + Wails 跨平台重构版（基于 edyeen/GradeDesk cd4caeb）"
   }
 }

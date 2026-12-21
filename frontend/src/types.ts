@@ -169,3 +169,12 @@ export interface PendingUpdateNotes {
   html_url: string;
   updated_at: string;
 }
+
+export interface VisionProbeResult {
+  connected: boolean;
+  vision_supported: boolean;
+  model: string;
+  reply?: string;
+  elapsed_ms: number;
+  message: string;
+}

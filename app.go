@@ -335,6 +335,9 @@ func (a *App) SaveModelConfig(cfg store.ModelConfig) (store.ModelConfig, error) 
 	if _, err := llm.ValidateEndpointURL(cfg.BaseURL, "主批改模型"); err != nil {
 		return store.ModelConfig{}, err
 	}
+	if llm.IsKnownTextOnlyModel(cfg.Model) {
+		return store.ModelConfig{}, errors.New("该模型已知为纯文本模型，不支持试卷识图。请选择支持视觉的多模态模型（如 qwen3.8-flash、gemini-3.5-flash、deepseek-flash）。")
+	}
 	if cfg.DualEnabled && strings.TrimSpace(cfg.ReviewBaseURL) != "" {
 		if _, err := llm.ValidateEndpointURL(cfg.ReviewBaseURL, "复核模型"); err != nil {
 			return store.ModelConfig{}, err
@@ -381,6 +384,36 @@ func (a *App) TestModelConnection(cfg store.ModelConfig) (string, error) {
 		return "", err
 	}
 	return fmt.Sprintf("连接成功：%s（耗时 %d ms）", resp.Model, resp.ElapsedMS), nil
+}
+
+// TestModelVision 发送一张纯红 64×64 PNG 测试图，真实检测模型是否支持并正确识别视觉输入。
+func (a *App) TestModelVision(cfg store.ModelConfig) (llm.VisionProbeResult, error) {
+	if _, err := llm.ValidateEndpointURL(cfg.BaseURL, "视觉检测"); err != nil {
+		return llm.VisionProbeResult{}, err
+	}
+	if llm.IsKnownTextOnlyModel(cfg.Model) {
+		return llm.VisionProbeResult{
+			Connected:       false,
+			VisionSupported: false,
+			Model:           cfg.Model,
+			Message:         "该模型已知为纯文本模型，不支持试卷识图，请换用多模态视觉模型。",
+		}, nil
+	}
+	keys := llm.ParseKeys(cfg.APIKeys)
+	key := ""
+	if len(keys) > 0 {
+		key = keys[0]
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	client := llm.NewClient()
+	client.MaxRetries = 0
+	return client.ProbeVision(ctx, llm.ChatRequest{
+		Provider:      cfg.Provider,
+		BaseURL:       cfg.BaseURL,
+		Model:         cfg.Model,
+		AllowEmptyKey: cfg.AllowEmptyKey,
+	}, key)
 }
 
 // ── 学科规则 ──

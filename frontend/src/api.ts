@@ -13,6 +13,7 @@ import type {
   SubjectPack,
   SystemInfo,
   UpdateCheckResult,
+  VisionProbeResult,
   WorkspaceState,
 } from './types';
 
@@ -28,6 +29,7 @@ interface WailsAppBridge {
   GetModelConfig(): Promise<ModelConfig>;
   SaveModelConfig(cfg: ModelConfig): Promise<ModelConfig>;
   TestModelConnection(cfg: ModelConfig): Promise<string>;
+  TestModelVision(cfg: ModelConfig): Promise<VisionProbeResult>;
   ListSubjectPresets(): Promise<SubjectPack[]>;
   ValidateSubjectPackJSON(raw: string): Promise<SubjectPack>;
   ListClasses(includeArchived: boolean): Promise<Classroom[]>;
@@ -81,6 +83,7 @@ export const backend = {
   getModelConfig: () => bridge().GetModelConfig(),
   saveModelConfig: (cfg: ModelConfig) => bridge().SaveModelConfig(cfg),
   testModelConnection: (cfg: ModelConfig) => bridge().TestModelConnection(cfg),
+  testModelVision: (cfg: ModelConfig) => bridge().TestModelVision(cfg),
   listSubjectPresets: () => bridge().ListSubjectPresets(),
   validateSubjectPackJSON: (raw: string) => bridge().ValidateSubjectPackJSON(raw),
   listClasses: (includeArchived = false) => bridge().ListClasses(includeArchived),

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, CheckCircle2, PlugZap, Save, Sparkles } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Eye, PlugZap, Save, Sparkles } from 'lucide-react';
 import { backend } from '../api';
-import type { DeprecatedModelCheck, ModelConfig, ProviderSpec } from '../types';
+import type { DeprecatedModelCheck, ModelConfig, ProviderSpec, VisionProbeResult } from '../types';
 
 export function ModelsView({ onNotify }: { onNotify?: (msg: string) => void }) {
   const [providers, setProviders] = useState<ProviderSpec[]>([]);
@@ -17,7 +17,9 @@ export function ModelsView({ onNotify }: { onNotify?: (msg: string) => void }) {
     parallel_limit: 4,
   });
   const [depResult, setDepResult] = useState<DeprecatedModelCheck | null>(null);
-  const [testMsg, setTestMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [visionResult, setVisionResult] = useState<VisionProbeResult | null>(null);
+  const [testErr, setTestErr] = useState<string | null>(null);
+  const [testing, setTesting] = useState(false);
 
   useEffect(() => {
     void backend.listLLMProviders().then(setProviders).catch(() => {});
@@ -36,33 +38,47 @@ export function ModelsView({ onNotify }: { onNotify?: (msg: string) => void }) {
     }
   }
 
-  async function testConn() {
-    setTestMsg(null);
+  async function testVision() {
+    setTesting(true);
+    setTestErr(null);
+    setVisionResult(null);
     try {
-      const msg = await backend.testModelConnection(cfg);
-      setTestMsg({ ok: true, text: msg });
+      const res = await backend.testModelVision(cfg);
+      setVisionResult(res);
     } catch (e) {
-      setTestMsg({ ok: false, text: String(e) });
+      setTestErr(String(e));
+    } finally {
+      setTesting(false);
     }
   }
 
   function applyProvider(p: ProviderSpec) {
+    const firstVision = p.models.find((m) => m.vision) ?? p.models[0];
     setCfg((prev) => ({
       ...prev,
       provider: p.id,
       base_url: p.default_url,
-      model: p.models[0]?.id || prev.model,
+      model: firstVision?.id || prev.model,
       allow_empty_key: !p.requires_key,
     }));
+    setVisionResult(null);
+    setTestErr(null);
   }
 
   return (
     <div className="space-y-6">
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-        <h2 className="text-base font-semibold text-slate-900">AI 模型连接设置</h2>
-        <p className="mt-1 text-xs text-slate-500">
-          配置仅保存在你的电脑本地（文件权限 0600），不会上传至任何第三方仓库。
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-semibold text-slate-900">AI 模型连接设置</h2>
+            <p className="mt-1 text-xs text-slate-500">
+              主批改模型必须支持<strong>视觉识图</strong>。配置仅保存在本机，不会上传到公开仓库。
+            </p>
+          </div>
+          <span className="inline-flex items-center gap-1 rounded-full bg-teal-50 px-2.5 py-1 text-[11px] font-medium text-teal-800">
+            <Eye className="h-3.5 w-3.5" /> 需支持图片输入
+          </span>
+        </div>
 
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <label className="block text-xs text-slate-600">
@@ -74,7 +90,7 @@ export function ModelsView({ onNotify }: { onNotify?: (msg: string) => void }) {
             />
           </label>
           <label className="block text-xs text-slate-600">
-            模型 ID
+            模型 ID（请填写支持视觉的多模态模型）
             <input
               value={cfg.model}
               onChange={(e) => setCfg((c) => ({ ...c, model: e.target.value }))}
@@ -128,18 +144,35 @@ export function ModelsView({ onNotify }: { onNotify?: (msg: string) => void }) {
             <Save className="h-3.5 w-3.5" /> 保存配置
           </button>
           <button
-            onClick={() => void testConn()}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            disabled={testing}
+            onClick={() => void testVision()}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
           >
-            <PlugZap className="h-3.5 w-3.5" /> 测试连接
+            <PlugZap className="h-3.5 w-3.5" /> {testing ? '正在实测识图…' : '检测连接与视觉能力'}
           </button>
-          {testMsg && (
-            <span className={`inline-flex items-center gap-1 text-xs ${testMsg.ok ? 'text-emerald-700' : 'text-rose-600'}`}>
-              {testMsg.ok ? <CheckCircle2 className="h-3.5 w-3.5" /> : <AlertTriangle className="h-3.5 w-3.5" />}
-              {testMsg.text}
-            </span>
-          )}
         </div>
+
+        {visionResult && (
+          <div
+            className={`mt-3 flex items-start gap-2 rounded-lg px-3 py-2 text-xs ${
+              visionResult.vision_supported ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-700'
+            }`}
+          >
+            {visionResult.vision_supported ? (
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+            ) : (
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            )}
+            <span>{visionResult.message}</span>
+          </div>
+        )}
+
+        {testErr && (
+          <div className="mt-3 flex items-start gap-2 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>{testErr}</span>
+          </div>
+        )}
 
         {depResult?.deprecated && (
           <div className="mt-3 flex items-start gap-1.5 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
@@ -154,7 +187,7 @@ export function ModelsView({ onNotify }: { onNotify?: (msg: string) => void }) {
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
         <div className="mb-4 flex items-center gap-2">
           <Sparkles className="h-4 w-4 text-teal-700" />
-          <h3 className="text-sm font-semibold text-slate-900">快捷选择常用服务商（点击填入）</h3>
+          <h3 className="text-sm font-semibold text-slate-900">快捷选择常用服务商（默认填入支持视觉的模型）</h3>
         </div>
         <div className="grid gap-3 md:grid-cols-2">
           {providers.map((p) => (
