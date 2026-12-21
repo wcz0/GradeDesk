@@ -162,7 +162,7 @@ export default function App() {
           {tab === 'overview' && <OverviewView info={info} onNavigate={setTab} />}
           {tab === 'grading' && <GradingView onNotify={notify} />}
           {tab === 'upload' && <UploadView onNotify={notify} />}
-          {tab === 'subjects' && <SubjectsView />}
+          {tab === 'subjects' && <SubjectsView onNotify={notify} />}
           {tab === 'models' && <ModelsView onNotify={notify} />}
           {tab === 'classroom' && <ClassroomView onNotify={notify} />}
           {tab === 'calibration' && <CalibrationView onNotify={notify} />}

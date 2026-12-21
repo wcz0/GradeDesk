@@ -16,7 +16,11 @@ import (
 	_ "modernc.org/sqlite"
 
 	"github.com/wcz0/gradedesk/internal/domain"
+	"github.com/wcz0/gradedesk/internal/subjects"
 )
+
+// ErrBuiltinPresetReadOnly 表示尝试覆盖或删除内置学科规则预设。
+var ErrBuiltinPresetReadOnly = errors.New("内置学科预设为只读，不能覆盖或删除。")
 
 // DefaultDataDir 返回跨平台本机数据目录（Windows %LOCALAPPDATA%\GradeDesk-go，macOS/Linux 标准配置目录）。
 // 使用 GradeDesk-go 与旧版原项目的数据目录隔离，避免互相覆盖。
@@ -114,6 +118,11 @@ CREATE TABLE IF NOT EXISTS student_atom_records (
 );
 CREATE INDEX IF NOT EXISTS atoms_class ON student_atom_records(class_id, student_id);
 CREATE INDEX IF NOT EXISTS atoms_batch ON student_atom_records(assignment_id, batch_id);
+CREATE TABLE IF NOT EXISTS subject_presets (
+    name TEXT PRIMARY KEY,
+    version TEXT NOT NULL,
+    rule TEXT NOT NULL
+);
 `
 
 // dbHandle 懒加载并复用同一个 SQLite 连接池，避免每次操作重复打开数据库与建表。
@@ -237,6 +246,116 @@ func (r *ClassRegister) SetArchived(classID string, archived bool) error {
 	}
 	_, err = db.Exec("UPDATE classes SET archived=? WHERE id=?", flag, classID)
 	return err
+}
+
+// ListSubjectPresets 返回已保存的自定义学科规则预设；数据库尚未创建时返回空切片。
+func (r *ClassRegister) ListSubjectPresets() ([]domain.SubjectPack, error) {
+	items := []domain.SubjectPack{}
+	if _, err := os.Stat(r.path); errors.Is(err, os.ErrNotExist) {
+		return items, nil
+	}
+	db, err := r.dbHandle()
+	if err != nil {
+		return nil, err
+	}
+	rows, err := db.Query("SELECT name, version, rule FROM subject_presets ORDER BY name")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var p domain.SubjectPack
+		p.Schema = 1
+		if err := rows.Scan(&p.Name, &p.Version, &p.Rule); err != nil {
+			return nil, err
+		}
+		valid, err := subjects.Validate(p)
+		if err != nil {
+			return nil, fmt.Errorf("自定义学科预设 %q 校验失败: %w", p.Name, err)
+		}
+		items = append(items, valid)
+	}
+	return items, rows.Err()
+}
+
+// GetSubjectPreset 按名称读取自定义学科预设；不存在时返回 found=false。
+func (r *ClassRegister) GetSubjectPreset(name string) (domain.SubjectPack, bool, error) {
+	if _, err := os.Stat(r.path); errors.Is(err, os.ErrNotExist) {
+		return domain.SubjectPack{}, false, nil
+	}
+	db, err := r.dbHandle()
+	if err != nil {
+		return domain.SubjectPack{}, false, err
+	}
+	p := domain.SubjectPack{Schema: 1, Name: name}
+	err = db.QueryRow("SELECT version, rule FROM subject_presets WHERE name=?", name).Scan(&p.Version, &p.Rule)
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.SubjectPack{}, false, nil
+	}
+	if err != nil {
+		return domain.SubjectPack{}, false, err
+	}
+	valid, err := subjects.Validate(p)
+	if err != nil {
+		return domain.SubjectPack{}, false, fmt.Errorf("自定义学科预设 %q 校验失败: %w", name, err)
+	}
+	return valid, true, nil
+}
+
+// SaveSubjectPreset 校验并新增/更新自定义学科预设；同名内置预设不可覆盖。
+func (r *ClassRegister) SaveSubjectPreset(pack domain.SubjectPack) (domain.SubjectPack, error) {
+	valid, err := subjects.Validate(pack)
+	if err != nil {
+		return domain.SubjectPack{}, err
+	}
+	if isBuiltinSubjectName(valid.Name) {
+		return domain.SubjectPack{}, ErrBuiltinPresetReadOnly
+	}
+	db, err := r.dbHandle()
+	if err != nil {
+		return domain.SubjectPack{}, err
+	}
+	_, err = db.Exec(
+		`INSERT INTO subject_presets(name, version, rule) VALUES (?, ?, ?)
+		 ON CONFLICT(name) DO UPDATE SET version=excluded.version, rule=excluded.rule`,
+		valid.Name, valid.Version, valid.Rule,
+	)
+	if err != nil {
+		return domain.SubjectPack{}, err
+	}
+	return valid, nil
+}
+
+// DeleteSubjectPreset 删除自定义学科预设；返回是否存在被删除的记录。
+func (r *ClassRegister) DeleteSubjectPreset(name string) (bool, error) {
+	if isBuiltinSubjectName(name) {
+		return false, ErrBuiltinPresetReadOnly
+	}
+	if _, err := os.Stat(r.path); errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	db, err := r.dbHandle()
+	if err != nil {
+		return false, err
+	}
+	res, err := db.Exec("DELETE FROM subject_presets WHERE name=?", name)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return n > 0, nil
+}
+
+func isBuiltinSubjectName(name string) bool {
+	for _, p := range subjects.Builtins() {
+		if p.Name == name {
+			return true
+		}
+	}
+	return false
 }
 
 // ReplaceStudents 使用乐观锁更新班级名单，避免多窗口覆盖。

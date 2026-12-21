@@ -12,6 +12,7 @@ import type {
   ProviderSpec,
   Student,
   SubjectPack,
+  SubjectPreset,
   SystemInfo,
   UpdateCheckResult,
   VisionProbeResult,
@@ -31,8 +32,11 @@ interface WailsAppBridge {
   SaveModelConfig(cfg: ModelConfig): Promise<ModelConfig>;
   TestModelConnection(cfg: ModelConfig): Promise<string>;
   TestModelVision(cfg: ModelConfig): Promise<VisionProbeResult>;
-  ListSubjectPresets(): Promise<SubjectPack[]>;
+  ListSubjectPresets(): Promise<SubjectPreset[]>;
   ValidateSubjectPackJSON(raw: string): Promise<SubjectPack>;
+  SaveSubjectPreset(name: string, version: string, rule: string): Promise<SubjectPreset>;
+  ImportSubjectPackJSON(raw: string): Promise<SubjectPreset>;
+  DeleteSubjectPreset(name: string): Promise<void>;
   ListClasses(includeArchived: boolean): Promise<Classroom[]>;
   CreateClass(name: string): Promise<string>;
   SetClassArchived(classID: string, archived: boolean): Promise<void>;
@@ -92,6 +96,10 @@ export const backend = {
   testModelVision: (cfg: ModelConfig) => bridge().TestModelVision(cfg),
   listSubjectPresets: () => bridge().ListSubjectPresets(),
   validateSubjectPackJSON: (raw: string) => bridge().ValidateSubjectPackJSON(raw),
+  saveSubjectPreset: (name: string, version: string, rule: string) =>
+    bridge().SaveSubjectPreset(name, version, rule),
+  importSubjectPackJSON: (raw: string) => bridge().ImportSubjectPackJSON(raw),
+  deleteSubjectPreset: (name: string) => bridge().DeleteSubjectPreset(name),
   listClasses: (includeArchived = false) => bridge().ListClasses(includeArchived),
   createClass: (name: string) => bridge().CreateClass(name),
   setClassArchived: (classID: string, archived: boolean) => bridge().SetClassArchived(classID, archived),

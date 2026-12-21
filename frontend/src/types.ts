@@ -13,6 +13,10 @@ export interface SubjectPack {
   rule: string;
 }
 
+export interface SubjectPreset extends SubjectPack {
+  builtin: boolean;
+}
+
 export interface PaperSize {
   width_mm: number;
   height_mm: number;

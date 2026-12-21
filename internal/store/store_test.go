@@ -122,6 +122,71 @@ func TestProjectSaveLoadPreservesExtraFields(t *testing.T) {
 	}
 }
 
+func TestSubjectPresetPersistenceAndValidation(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "classrooms.sqlite3")
+	reg := NewClassRegister(path)
+	t.Cleanup(func() { _ = reg.Close() })
+
+	if items, err := reg.ListSubjectPresets(); err != nil || len(items) != 0 {
+		t.Fatalf("expected empty custom presets before DB creation, got %+v (err=%v)", items, err)
+	}
+
+	created, err := reg.SaveSubjectPreset(subjects.Preset("科学实验", "按实验步骤与结论要点判分。"))
+	if err != nil {
+		t.Fatalf("SaveSubjectPreset failed: %v", err)
+	}
+	if created.Name != "科学实验" || created.Version != "1.0" {
+		t.Fatalf("unexpected saved preset: %+v", created)
+	}
+
+	updated := domain.SubjectPack{Schema: 1, Name: "科学实验", Version: "1.2", Rule: "更新后的实验规则。"}
+	if _, err := reg.SaveSubjectPreset(updated); err != nil {
+		t.Fatalf("upsert updated preset failed: %v", err)
+	}
+
+	if _, err := reg.SaveSubjectPreset(subjects.Preset("数学", "不能覆盖内置预设。")); err == nil {
+		t.Fatal("expected builtin preset name rejected")
+	}
+	if _, err := reg.SaveSubjectPreset(domain.SubjectPack{Schema: 2, Name: "坏预设", Version: "1.0", Rule: ""}); err == nil {
+		t.Fatal("expected invalid schema rejected")
+	}
+	if _, err := reg.SaveSubjectPreset(domain.SubjectPack{Schema: 1, Name: "坏预设", Version: "1.0", Rule: "a\x01b"}); err == nil {
+		t.Fatal("expected control character rejected")
+	}
+
+	if err := reg.Close(); err != nil {
+		t.Fatalf("Close failed: %v", err)
+	}
+	reopened := NewClassRegister(path)
+	t.Cleanup(func() { _ = reopened.Close() })
+	items, err := reopened.ListSubjectPresets()
+	if err != nil || len(items) != 1 {
+		t.Fatalf("expected one persisted custom preset after reopen, got %+v (err=%v)", items, err)
+	}
+	if items[0].Version != "1.2" || items[0].Rule != "更新后的实验规则。" {
+		t.Fatalf("unexpected persisted preset: %+v", items[0])
+	}
+	got, found, err := reopened.GetSubjectPreset("科学实验")
+	if err != nil || !found || got.Version != "1.2" {
+		t.Fatalf("GetSubjectPreset failed: got=%+v found=%v err=%v", got, found, err)
+	}
+	if _, found, err := reopened.GetSubjectPreset("不存在"); err != nil || found {
+		t.Fatalf("expected missing preset, found=%v err=%v", found, err)
+	}
+	if deleted, err := reopened.DeleteSubjectPreset("数学"); err == nil || deleted {
+		t.Fatalf("expected builtin delete rejected, deleted=%v err=%v", deleted, err)
+	}
+	if deleted, err := reopened.DeleteSubjectPreset("科学实验"); err != nil || !deleted {
+		t.Fatalf("expected custom preset deleted, deleted=%v err=%v", deleted, err)
+	}
+	if deleted, err := reopened.DeleteSubjectPreset("科学实验"); err != nil || deleted {
+		t.Fatalf("expected second delete no-op, deleted=%v err=%v", deleted, err)
+	}
+	if items, err := reopened.ListSubjectPresets(); err != nil || len(items) != 0 {
+		t.Fatalf("expected no presets after delete, got %+v (err=%v)", items, err)
+	}
+}
+
 func TestPrefStoreAtomicUpdate(t *testing.T) {
 	s := NewPrefStore(filepath.Join(t.TempDir(), "prefs.json"))
 	if err := s.Update(map[string]any{"default_subject": "英语 v1.0", "paper": "A4"}); err != nil {
