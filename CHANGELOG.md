@@ -2,7 +2,7 @@
 
 以下记录 `feat/go-wails-rewrite` 分支的 Go + Wails 重构进展。原版历史版本（`v2.0` / `v3.0.0-alpha.7`）见 `main` 分支。
 
-## 0.1.0（未发布）
+## 0.2.0（2026-12-22）
 
 - `frontend/src/api.ts` 绑定签名直接复用 Wails 自动生成的 `frontend/wailsjs/go/main/App` 类型，并在 CI 中新增 `wails generate module` 步骤防止前后端接口漂移（同时修正 `SaveQuestions`/`OverrideVerdict`/`UpdateQuestionAnswerRubric`/`RegradeAfterAnswerChange` 返回类型）。
 - 拆分 `app.go`（910 行缩减至 142 行）为 `app_workspace.go`、`app_models_facade.go`、`app_subjects.go`、`app_classroom_facade.go`、`app_system.go` 五个领域门面文件，提升可维护性。
