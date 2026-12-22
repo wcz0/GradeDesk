@@ -4,6 +4,7 @@
 
 ## 0.1.0（未发布）
 
+- 新增试卷题框模板持久化与复用绑定（`store.TemplateStore`、`ListPaperTemplates` / `SaveCurrentAsTemplate` / `ApplyPaperTemplate` / `DeletePaperTemplate`）。
 - 优化 `internal/vision` 热路径（`Rotate90CW` / `ResizeBilinear` / `WarpPerspective`）直访 `Pix` 切片并补充基准测试。
 - 自动更新升级为流式下载临时文件并边下边算 SHA-256，支持 `updater:progress` 实时百分比进度推送与 `CancelUpdate` 取消下载。
 - 新增统一 `ConfirmDialog` 组件并替换 `HomeView`、`Step3GradingView`、`SubjectsView` 中的全部原生 `window.confirm` 弹窗。
