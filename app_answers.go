@@ -42,6 +42,10 @@ func (a *App) SaveQuestions(questions []domain.Question) (store.WorkspaceState, 
 		return store.WorkspaceState{}, fmt.Errorf("题目数量超出上限（最多 %d 题）。", maxStep2Questions)
 	}
 	ws := a.state.LoadWorkspace()
+	oldByID := make(map[string]domain.Question, len(ws.Questions))
+	for _, old := range ws.Questions {
+		oldByID[old.ID] = old
+	}
 	normalized := make([]domain.Question, 0, len(questions))
 	seen := make(map[string]bool, len(questions))
 	for i, q := range questions {
@@ -74,6 +78,31 @@ func (a *App) SaveQuestions(questions []domain.Question) (store.WorkspaceState, 
 				return store.WorkspaceState{}, fmt.Errorf("第 %d 题的批注框坐标无效。", q.Ordinal)
 			}
 			q.MarkBox = &box
+		}
+		if old, exists := oldByID[q.ID]; exists {
+			q.Revision = old.Revision
+			answerChanged := old.Answer != q.Answer
+			rubricChanged := old.Rubric != q.Rubric
+			if answerChanged || rubricChanged {
+				q.Revision = old.Revision + 1
+				fields := make([]string, 0, 2)
+				if answerChanged {
+					fields = append(fields, "标准答案")
+				}
+				if rubricChanged {
+					fields = append(fields, "评分要点")
+				}
+				entry := newReviewHistoryEntry("answer_rubric", "question", fmt.Sprintf("修改第 %d 题%s", q.Ordinal, strings.Join(fields, "与")))
+				entry.QuestionID = q.ID
+				entry.Ordinal = q.Ordinal
+				entry.BeforeAnswer = old.Answer
+				entry.AfterAnswer = q.Answer
+				entry.BeforeRubric = old.Rubric
+				entry.AfterRubric = q.Rubric
+				recordReviewHistory(&ws, entry)
+			}
+		} else {
+			q.Revision = 0
 		}
 		normalized = append(normalized, q)
 	}

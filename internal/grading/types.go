@@ -59,13 +59,15 @@ type VerdictSnapshot struct {
 // Original 与 TeacherVerdict/TeacherActive 记录教师人工改判历史：
 // 撤销改判时恢复 Original 快照，再次恢复改判则重新应用 TeacherVerdict。
 type QuestionResult struct {
-	QuestionID     string            `json:"question_id"`
-	Verdict        Verdict           `json:"verdict"`
-	Transcription  string            `json:"transcription"`
-	NeedsReview    bool              `json:"needs_review"`
-	ReviewReason   string            `json:"review_reason,omitempty"`
-	CropEdgeRisk   bool              `json:"crop_edge_risk,omitempty"`
-	Primary        ReadingItem       `json:"primary"`
+	QuestionID    string      `json:"question_id"`
+	Verdict       Verdict     `json:"verdict"`
+	Transcription string      `json:"transcription"`
+	NeedsReview   bool        `json:"needs_review"`
+	ReviewReason  string      `json:"review_reason,omitempty"`
+	CropEdgeRisk  bool        `json:"crop_edge_risk,omitempty"`
+	Primary       ReadingItem `json:"primary"`
+	// GradedRevision 记录该题判分时使用的标准答案/评分要点版本；与题目当前 Revision 不一致时需局部重批。
+	GradedRevision int               `json:"graded_revision,omitempty"`
 	DualReview     *DualReviewRecord `json:"dual_review,omitempty"`
 	Original       *VerdictSnapshot  `json:"original,omitempty"`
 	TeacherVerdict Verdict           `json:"teacher_verdict,omitempty"`
@@ -115,6 +117,39 @@ func (r *QuestionResult) RestoreTeacherVerdict() bool {
 	r.ReviewReason = "教师已人工确认"
 	r.TeacherActive = true
 	return true
+}
+
+// ReviewHistoryChange 记录一次局部重批中单道题的结论变化。
+type ReviewHistoryChange struct {
+	PaperID         string  `json:"paper_id,omitempty"`
+	PaperLabel      string  `json:"paper_label,omitempty"`
+	QuestionID      string  `json:"question_id"`
+	Ordinal         int     `json:"ordinal,omitempty"`
+	FromVerdict     Verdict `json:"from_verdict,omitempty"`
+	ToVerdict       Verdict `json:"to_verdict,omitempty"`
+	FromNeedsReview bool    `json:"from_needs_review,omitempty"`
+	ToNeedsReview   bool    `json:"to_needs_review,omitempty"`
+}
+
+// ReviewHistoryEntry 记录第 4 步标准答案/评分要点修改与局部重批的持久化历史（按时间倒序保存）。
+type ReviewHistoryEntry struct {
+	ID                    string                `json:"id"`
+	Time                  string                `json:"time"`
+	Action                string                `json:"action"`          // answer_rubric | regrade
+	Scope                 string                `json:"scope,omitempty"` // question | paper | batch
+	PaperID               string                `json:"paper_id,omitempty"`
+	PaperLabel            string                `json:"paper_label,omitempty"`
+	QuestionID            string                `json:"question_id,omitempty"`
+	Ordinal               int                   `json:"ordinal,omitempty"`
+	Summary               string                `json:"summary"`
+	BeforeAnswer          string                `json:"before_answer,omitempty"`
+	AfterAnswer           string                `json:"after_answer,omitempty"`
+	BeforeRubric          string                `json:"before_rubric,omitempty"`
+	AfterRubric           string                `json:"after_rubric,omitempty"`
+	RegradedCount         int                   `json:"regraded_count,omitempty"`
+	ChangedCount          int                   `json:"changed_count,omitempty"`
+	PreservedTeacherCount int                   `json:"preserved_teacher_count,omitempty"`
+	Changes               []ReviewHistoryChange `json:"changes,omitempty"`
 }
 
 // BatchSummary 汇总一批试卷的批改结果计数。

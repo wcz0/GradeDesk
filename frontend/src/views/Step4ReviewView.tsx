@@ -4,15 +4,20 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
+  History,
   Loader2,
+  PencilLine,
   Redo2,
+  RefreshCw,
   RotateCcw,
+  Shuffle,
   Undo2,
+  X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
 import { backend } from '../api';
-import type { ReviewPaper, ReviewQuestion, ReviewState, Verdict } from '../types';
+import type { ReviewPaper, ReviewQuestion, ReviewState, SpotCheckItem, Verdict } from '../types';
 
 // 与 internal/pdf/exports.go 的 ColorRed 保持一致，预览与套印 PDF 使用同一红色。
 const MARK_RED = '#eb1f1f';
@@ -219,6 +224,12 @@ export function Step4ReviewView({ onNotify }: { onNotify: (msg: string) => void 
   const [offsetX, setOffsetX] = useState('0');
   const [offsetY, setOffsetY] = useState('0');
   const [overlayPath, setOverlayPath] = useState<string | null>(null);
+  const [spotOpen, setSpotOpen] = useState(false);
+  const [spotItems, setSpotItems] = useState<SpotCheckItem[]>([]);
+  const [editOpen, setEditOpen] = useState(false);
+  const [editAnswer, setEditAnswer] = useState('');
+  const [editRubric, setEditRubric] = useState('');
+  const [historyOpen, setHistoryOpen] = useState(false);
   const previewRequests = useRef<Set<string>>(new Set());
 
   function syncOffset(next: ReviewState) {
@@ -273,6 +284,12 @@ export function Step4ReviewView({ onNotify }: { onNotify: (msg: string) => void 
     [currentPaper],
   );
   const pendingCount = gradedQuestions.filter((q) => q.pending).length;
+  const paperStaleCount = gradedQuestions.filter((q) => q.needs_regrade).length;
+  const batchStaleCount = useMemo(
+    () => papers.reduce((sum, p) => sum + (p.excluded ? 0 : p.questions.filter((q) => q.has_result && q.needs_regrade).length), 0),
+    [papers],
+  );
+  const historyList = state?.history ?? [];
   const queueAll = useMemo(
     () => (scope === 'all' ? gradedQuestions : gradedQuestions.filter((q) => q.pending)),
     [gradedQuestions, scope],
@@ -328,6 +345,7 @@ export function Step4ReviewView({ onNotify }: { onNotify: (msg: string) => void 
   function selectQuestionOnPaper(paper: ReviewPaper, q: ReviewQuestion) {
     setSelectedPaperID(paper.id);
     setSelectedQID(q.id);
+    setEditOpen(false);
     setPage(clampReviewPage(q.page, paper.pages.length));
   }
 
@@ -487,6 +505,68 @@ export function Step4ReviewView({ onNotify }: { onNotify: (msg: string) => void 
     }
   }
 
+  async function handleSpotCheck(scopeAll: boolean) {
+    setBusy(true);
+    try {
+      const targetPaper = scopeAll ? 'all' : currentPaper?.id ?? '';
+      const items = await backend.spotCheckAutoGraded(targetPaper, 6);
+      setSpotItems(items);
+      setSpotOpen(true);
+      if (items.length === 0) {
+        onNotify('暂无可抽查的已自动判分题目（人工改判项已自动跳过）');
+      }
+    } catch (e) {
+      onNotify(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function openAnswerEditor(q: ReviewQuestion) {
+    setEditAnswer(q.answer ?? '');
+    setEditRubric(q.rubric ?? '');
+    setEditOpen(true);
+  }
+
+  async function handleSaveAnswerRubric(q: ReviewQuestion) {
+    setBusy(true);
+    try {
+      const next = await backend.updateQuestionAnswerRubric(q.id, editAnswer, editRubric);
+      setState(next);
+      syncOffset(next);
+      setEditOpen(false);
+      onNotify('已更新第 ' + (q.ordinal || 1) + ' 题标准答案/评分要点，可点击「重批本卷」或「批量重批整批」');
+    } catch (e) {
+      onNotify(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleRegrade(regradeScope: 'paper' | 'batch') {
+    setBusy(true);
+    try {
+      const res = await backend.regradeAfterAnswerChange(regradeScope, currentPaper?.id ?? '');
+      setState(res.state);
+      syncOffset(res.state);
+      onNotify(res.message);
+    } catch (e) {
+      onNotify(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function jumpToSpotItem(item: SpotCheckItem) {
+    const p = papers.find((x) => x.id === item.paper_id);
+    if (!p) return;
+    const q = p.questions.find((x) => x.id === item.question_id);
+    if (!q) return;
+    setScope('all');
+    selectQuestionOnPaper(p, q);
+    setSpotOpen(false);
+  }
+
   function nudgeOffset(axis: 'x' | 'y', delta: number) {
     if (axis === 'x') {
       const base = Number.isFinite(Number(offsetX)) && offsetX.trim() !== '' ? Number(offsetX) : 0;
@@ -533,6 +613,13 @@ export function Step4ReviewView({ onNotify }: { onNotify: (msg: string) => void 
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <button
+              disabled={busy}
+              onClick={() => void handleSpotCheck(state.source === 'papers')}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+            >
+              <Shuffle className="h-3.5 w-3.5" /> 抽查自动判分
+            </button>
+            <button
               disabled={busy || !currentPaper}
               onClick={() => void handleExportOverlay()}
               className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-3.5 py-2 text-xs font-medium text-white hover:bg-teal-800 disabled:opacity-60"
@@ -541,6 +628,33 @@ export function Step4ReviewView({ onNotify }: { onNotify: (msg: string) => void 
             </button>
           </div>
         </div>
+
+        {(paperStaleCount > 0 || batchStaleCount > 0) && (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            <span>
+              标准答案或评分要点已修改：本卷待重批 <strong>{paperStaleCount}</strong> 题
+              {state.source === 'papers' ? '（整批待重批 ' + batchStaleCount + ' 题）' : ''}，自动重批将跳过教师人工改判题。
+            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                disabled={busy || paperStaleCount === 0}
+                onClick={() => void handleRegrade('paper')}
+                className="inline-flex items-center gap-1 rounded-lg bg-amber-700 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-amber-800 disabled:opacity-50"
+              >
+                <RefreshCw className="h-3 w-3" /> 重批本卷
+              </button>
+              {state.source === 'papers' && (
+                <button
+                  disabled={busy || batchStaleCount === 0}
+                  onClick={() => void handleRegrade('batch')}
+                  className="inline-flex items-center gap-1 rounded-lg border border-amber-400 bg-white px-2.5 py-1 text-[11px] font-medium text-amber-900 hover:bg-amber-100 disabled:opacity-50"
+                >
+                  <RefreshCw className="h-3 w-3" /> 批量重批整批
+                </button>
+              )}
+            </div>
+          </div>
+        )}
 
         {overlayPath && (
           <div className="mt-3 flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
@@ -778,6 +892,9 @@ export function Step4ReviewView({ onNotify }: { onNotify: (msg: string) => void 
                         {q.overridden && (
                           <span className="rounded bg-teal-50 px-1.5 py-0.5 text-[10px] text-teal-700">已改判</span>
                         )}
+                        {q.needs_regrade && (
+                          <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-800">待重批</span>
+                        )}
                         {q.crop_edge_risk && (
                           <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-800">裁边</span>
                         )}
@@ -831,7 +948,54 @@ export function Step4ReviewView({ onNotify }: { onNotify: (msg: string) => void 
                   >
                     <Redo2 className="h-3.5 w-3.5" /> 恢复改判
                   </button>
+                  <button
+                    disabled={busy}
+                    onClick={() => openAnswerEditor(selectedQ)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                  >
+                    <PencilLine className="h-3.5 w-3.5" /> 改答案/要点
+                  </button>
                 </div>
+                {editOpen && (
+                  <div className="mt-2 space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-2.5">
+                    <label className="block text-[11px] text-slate-600">
+                      标准答案
+                      <input
+                        type="text"
+                        value={editAnswer}
+                        disabled={busy}
+                        onChange={(e) => setEditAnswer(e.target.value)}
+                        className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2 py-1 text-xs focus:border-teal-600 focus:outline-none"
+                      />
+                    </label>
+                    <label className="block text-[11px] text-slate-600">
+                      评分要点
+                      <textarea
+                        rows={2}
+                        value={editRubric}
+                        disabled={busy}
+                        onChange={(e) => setEditRubric(e.target.value)}
+                        className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2 py-1 text-xs focus:border-teal-600 focus:outline-none"
+                      />
+                    </label>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        disabled={busy}
+                        onClick={() => void handleSaveAnswerRubric(selectedQ)}
+                        className="rounded-md bg-teal-700 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-teal-800 disabled:opacity-50"
+                      >
+                        保存修改
+                      </button>
+                      <button
+                        disabled={busy}
+                        onClick={() => setEditOpen(false)}
+                        className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-[11px] text-slate-600 hover:bg-slate-50"
+                      >
+                        取消
+                      </button>
+                    </div>
+                  </div>
+                )}
                 {selectedQ.teacher_verdict && (
                   <div className="mt-2 text-[11px] text-slate-500">
                     教师改判为「{(VERDICT_TEXT[selectedQ.teacher_verdict] ?? selectedQ.teacher_verdict)}」
@@ -1015,8 +1179,117 @@ export function Step4ReviewView({ onNotify }: { onNotify: (msg: string) => void 
               已保存偏移：X {formatMm(state.offset_x_mm)} mm · Y {formatMm(state.offset_y_mm)} mm（范围 ±{MAX_OFFSET_MM} mm）
             </div>
           </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+            <button
+              onClick={() => setHistoryOpen((v) => !v)}
+              className="flex w-full items-center justify-between text-left"
+            >
+              <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-900">
+                <History className="h-4 w-4 text-slate-500" /> 改动与重批历史
+              </span>
+              <span className="text-[11px] text-slate-500">
+                {historyList.length} 条 {historyOpen ? '收起' : '展开'}
+              </span>
+            </button>
+            {historyOpen && (
+              <div className="mt-2 max-h-56 space-y-1.5 overflow-y-auto pr-1">
+                {historyList.length === 0 ? (
+                  <div className="rounded-lg bg-slate-50 px-2.5 py-2 text-[11px] text-slate-400">
+                    暂无标准答案修改或局部重批记录。
+                  </div>
+                ) : (
+                  historyList.map((entry) => (
+                    <div key={entry.id} className="rounded-lg border border-slate-100 bg-slate-50/70 px-2.5 py-2 text-[11px]">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-medium text-slate-800">{entry.summary}</span>
+                        <span className="shrink-0 text-[10px] text-slate-400">{entry.time}</span>
+                      </div>
+                      {entry.action === 'answer_rubric' && (
+                        <div className="mt-1 text-slate-500">
+                          {entry.before_answer !== entry.after_answer && (
+                            <div>答案：{entry.before_answer || '（空）'} → {entry.after_answer || '（空）'}</div>
+                          )}
+                          {entry.before_rubric !== entry.after_rubric && (
+                            <div>要点：{entry.before_rubric || '（空）'} → {entry.after_rubric || '（空）'}</div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
         </aside>
       </div>
+
+      {spotOpen && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/40 p-4">
+          <div className="w-full max-w-xl rounded-2xl bg-white p-5 shadow-xl">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-slate-900">抽查自动判分（优先划改与 T/F）</h3>
+              <button
+                onClick={() => setSpotOpen(false)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="mt-1 text-[11px] text-slate-500">
+              仅从已自动判分且未人工改判的题目中抽取，点击任意条目可直接跳转到对应原卷与题号核对。
+            </p>
+            <div className="mt-3 max-h-80 space-y-2 overflow-y-auto pr-1">
+              {spotItems.length === 0 ? (
+                <div className="rounded-lg bg-slate-50 px-3 py-4 text-center text-xs text-slate-500">
+                  没有符合条件的已自动判分题目。
+                </div>
+              ) : (
+                spotItems.map((it) => (
+                  <button
+                    key={it.paper_id + ':' + it.question_id}
+                    onClick={() => jumpToSpotItem(it)}
+                    className="flex w-full items-start justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 text-left text-xs hover:border-teal-400 hover:bg-teal-50/40"
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="font-medium text-slate-800">
+                        {it.paper_label}
+                        {it.student_name ? ' · ' + it.student_name : ''} · 第 {it.page} 页 · 第 {it.ordinal} 题
+                      </div>
+                      <div className="truncate text-[11px] text-slate-500">
+                        参考：{it.answer || '—'} · 识别：{it.transcription || '（空）'}
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
+                        {it.reason}
+                      </span>
+                      <span className={'rounded px-1.5 py-0.5 text-[10px] ' + verdictBadgeClass(it.pending ? 'needs_review' : it.verdict)}>
+                        {verdictLabel(it.pending ? 'needs_review' : it.verdict)}
+                      </span>
+                    </div>
+                  </button>
+                ))
+              )}
+            </div>
+            <div className="mt-4 flex items-center justify-end gap-2">
+              <button
+                disabled={busy}
+                onClick={() => void handleSpotCheck(state.source === 'papers')}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              >
+                <Shuffle className="h-3.5 w-3.5" /> 换一批
+              </button>
+              <button
+                onClick={() => setSpotOpen(false)}
+                className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-900"
+              >
+                关闭
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
