@@ -38,7 +38,7 @@ func TestWriteOverlayPDFMetadataAndCalibration(t *testing.T) {
 func TestWriteCalibrationSheetPDF(t *testing.T) {
 	paper := domain.PaperSize{WidthMM: 210, HeightMM: 297}
 	raw := WriteCalibrationSheetPDF(paper)
-	text := string(raw)
+	text := string(raw) + "\n" + inflatePDFStreams(t, raw)
 	for _, must := range []string{"GradeDesk   TOP", "210 x 297 mm", "100 mm", "Calibration"} {
 		if !strings.Contains(text, must) {
 			t.Errorf("calibration PDF missing %q", must)

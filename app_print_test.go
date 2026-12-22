@@ -2,10 +2,12 @@ package main
 
 import (
 	"bytes"
+	"compress/zlib"
 	"encoding/base64"
 	"image"
 	"image/color"
 	"image/jpeg"
+	"io"
 	"os"
 	"strings"
 	"testing"
@@ -14,6 +16,49 @@ import (
 	"github.com/wcz0/gradedesk/internal/domain"
 	"github.com/wcz0/gradedesk/internal/grading"
 )
+
+func inflatePDFStreamsForMainTest(t *testing.T, raw []byte) string {
+	t.Helper()
+	var out strings.Builder
+	pos := 0
+	for {
+		idx := bytes.Index(raw[pos:], []byte("stream\n"))
+		if idx < 0 {
+			break
+		}
+		start := pos + idx + len("stream\n")
+		endRel := bytes.Index(raw[start:], []byte("endstream"))
+		if endRel < 0 {
+			break
+		}
+		streamData := raw[start : start+endRel]
+		trimmed := bytes.TrimSuffix(streamData, []byte("\n"))
+		headerStart := pos + idx - 160
+		if headerStart < 0 {
+			headerStart = 0
+		}
+		header := string(raw[headerStart : pos+idx])
+		if strings.Contains(header, "/FlateDecode") {
+			r, err := zlib.NewReader(bytes.NewReader(trimmed))
+			if err != nil {
+				r, err = zlib.NewReader(bytes.NewReader(streamData))
+			}
+			if err == nil {
+				b, readErr := io.ReadAll(r)
+				_ = r.Close()
+				if readErr == nil {
+					out.Write(b)
+					pos = start + endRel + len("endstream")
+					continue
+				}
+			}
+		} else if !strings.Contains(header, "/DCTDecode") {
+			out.Write(streamData)
+		}
+		pos = start + endRel + len("endstream")
+	}
+	return out.String()
+}
 
 func testSheetDataURL(t *testing.T) string {
 	t.Helper()
@@ -159,11 +204,16 @@ func TestStep5PrintExportAndLearningArchiveFlow(t *testing.T) {
 	if err != nil || report.Pages < 1 {
 		t.Fatalf("stat report export failed: %+v err=%v", report, err)
 	}
-	rawReport := string(hasPDFMagic(t, report.Path))
-	for _, must := range []string{"/BaseFont /STSong-Light", "/Encoding /UniGB-UCS2-H", "<" + utf16HexForMainTest(ws.Title) + ">"} {
+	rawReportBytes := hasPDFMagic(t, report.Path)
+	rawReport := string(rawReportBytes)
+	inflatedReport := inflatePDFStreamsForMainTest(t, rawReportBytes)
+	for _, must := range []string{"/BaseFont /STSong-Light", "/Encoding /UniGB-UCS2-H", "/Filter /FlateDecode"} {
 		if !strings.Contains(rawReport, must) {
 			t.Errorf("stat report PDF missing %q", must)
 		}
+	}
+	if !strings.Contains(inflatedReport, "<"+utf16HexForMainTest(ws.Title)+">") {
+		t.Errorf("stat report PDF content stream missing %q", "<"+utf16HexForMainTest(ws.Title)+">")
 	}
 
 	classID, err := app.CreateClass("四年级二班")
@@ -205,14 +255,20 @@ func TestStep5PrintExportAndLearningArchiveFlow(t *testing.T) {
 	if err != nil || classCard.Pages < 1 {
 		t.Fatalf("class scorecard export failed: %+v err=%v", classCard, err)
 	}
-	rawCard := string(hasPDFMagic(t, classCard.Path))
+	rawCardBytes := hasPDFMagic(t, classCard.Path)
+	rawCard := string(rawCardBytes)
+	inflatedCard := inflatePDFStreamsForMainTest(t, rawCardBytes)
 	for _, must := range []string{
 		"/BaseFont /STSong-Light", "/Encoding /UniGB-UCS2-H",
-		"<" + utf16HexForMainTest("张三") + ">", "<" + utf16HexForMainTest("李四") + ">",
-		"/PrintScaling /None",
+		"/PrintScaling /None", "/Filter /FlateDecode",
 	} {
 		if !strings.Contains(rawCard, must) {
 			t.Errorf("scorecard PDF missing %q", must)
+		}
+	}
+	for _, must := range []string{"<" + utf16HexForMainTest("张三") + ">", "<" + utf16HexForMainTest("李四") + ">"} {
+		if !strings.Contains(inflatedCard, must) {
+			t.Errorf("scorecard PDF content stream missing %q", must)
 		}
 	}
 }

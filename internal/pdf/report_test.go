@@ -82,12 +82,18 @@ func TestWriteStatReportPDFUsesChineseFontAndPaginates(t *testing.T) {
 		t.Fatalf("WriteStatReportPDF failed: %v", err)
 	}
 	text := string(raw)
+	inflated := inflatePDFStreams(t, raw)
 	for _, must := range []string{
 		"%PDF-1.4", "/BaseFont /STSong-Light", "/Encoding /UniGB-UCS2-H",
-		"/PrintScaling /None", "/F2 ", "<" + hexUTF16ForTest("四年级英语单元讲评") + ">",
+		"/PrintScaling /None", "/Filter /FlateDecode",
 	} {
 		if !strings.Contains(text, must) {
 			t.Errorf("stat report PDF missing %q", must)
+		}
+	}
+	for _, must := range []string{"/F2 ", "<" + hexUTF16ForTest("四年级英语单元讲评") + ">"} {
+		if !strings.Contains(inflated, must) {
+			t.Errorf("stat report PDF content stream missing %q", must)
 		}
 	}
 	if pages := bytes.Count(raw, []byte("/Type /Page /Parent")); pages < 2 {
@@ -112,14 +118,17 @@ func TestWriteScorecardPDFUsesChineseFontAndRosterRows(t *testing.T) {
 		t.Fatalf("WriteScorecardPDF failed: %v", err)
 	}
 	text := string(raw)
+	inflated := inflatePDFStreams(t, raw)
 	for _, must := range []string{
 		"%PDF-1.4", "/BaseFont /STSong-Light", "/Encoding /UniGB-UCS2-H",
-		"/PrintScaling /None", hexUTF16ForTest("四年级二班"),
-		"Scorecard-001",
+		"/PrintScaling /None", "/Filter /FlateDecode", "Scorecard-001",
 	} {
 		if !strings.Contains(text, must) {
 			t.Errorf("scorecard PDF missing %q", must)
 		}
+	}
+	if !strings.Contains(inflated, hexUTF16ForTest("四年级二班")) {
+		t.Errorf("scorecard PDF content stream missing %q", hexUTF16ForTest("四年级二班"))
 	}
 	if _, err := WriteScorecardPDF(ScorecardData{}); err == nil {
 		t.Fatal("expected error for empty roster")

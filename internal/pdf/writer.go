@@ -3,6 +3,7 @@ package pdf
 
 import (
 	"bytes"
+	"compress/zlib"
 	"fmt"
 	"math"
 	"strings"
@@ -38,6 +39,10 @@ type jpegAsset struct {
 	data   []byte
 }
 
+type cnTextRun struct {
+	text string
+}
+
 // PageBuilder 用于向单页 PDF 绘制矢量图形、文字与可选 JPEG 底图。
 // 坐标系统一采用**左上角为原点、单位为毫米**（与纸张物理尺寸一致），内部自动转为 PDF 左下角原点点数。
 type PageBuilder struct {
@@ -46,6 +51,7 @@ type PageBuilder struct {
 	label    string
 	content  strings.Builder
 	images   []jpegAsset
+	cnRuns   []cnTextRun
 }
 
 func (p *PageBuilder) ptX(xMM float64) float64 {
@@ -144,20 +150,49 @@ func (p *PageBuilder) Text(xMM, yMM, fontSizePT float64, text string, c Color) {
 		fontSizePT, c.R, c.G, c.B, p.ptX(xMM), p.ptY(yMM), esc)
 }
 
-// TextCN 使用标准中文 CID 字体 STSong-Light（UniGB-UCS2-H 编码）绘制中英文混排文字。
-// 仅引用 PDF 阅读器内置/可替换的东亚字体，不依赖外部字体文件或 CGO。
+// TextCN 绘制中英文混排文字：
+// 当文档通过 SetEmbeddedCJKFont 启用了 TrueType 子集嵌入时，写入 Identity-H GID 编码；
+// 否则回退到标准 CID 字体 STSong-Light（UniGB-UCS2-H 编码）。
 func (p *PageBuilder) TextCN(xMM, yMM, fontSizePT float64, text string, c Color) {
 	if text == "" {
 		return
 	}
+	idx := len(p.cnRuns)
+	p.cnRuns = append(p.cnRuns, cnTextRun{text: text})
+	fmt.Fprintf(&p.content, "BT /F2 %.2f Tf %.3f %.3f %.3f rg 1 0 0 1 %.3f %.3f Tm <\x00GDCN%d\x00> Tj ET\n",
+		fontSizePT, c.R, c.G, c.B, p.ptX(xMM), p.ptY(yMM), idx)
+}
+
+func encodeUTF16BEHex(text string) string {
 	units := utf16.Encode([]rune(text))
 	var hex strings.Builder
 	hex.Grow(len(units) * 4)
 	for _, u := range units {
 		fmt.Fprintf(&hex, "%04X", u)
 	}
-	fmt.Fprintf(&p.content, "BT /F2 %.2f Tf %.3f %.3f %.3f rg 1 0 0 1 %.3f %.3f Tm <%s> Tj ET\n",
-		fontSizePT, c.R, c.G, c.B, p.ptX(xMM), p.ptY(yMM), hex.String())
+	return hex.String()
+}
+
+func flateCompress(raw []byte) ([]byte, bool) {
+	if len(raw) < 32 {
+		return raw, false
+	}
+	var buf bytes.Buffer
+	w, err := zlib.NewWriterLevel(&buf, zlib.BestCompression)
+	if err != nil {
+		return raw, false
+	}
+	if _, err := w.Write(raw); err != nil {
+		_ = w.Close()
+		return raw, false
+	}
+	if err := w.Close(); err != nil {
+		return raw, false
+	}
+	if buf.Len() >= len(raw) {
+		return raw, false
+	}
+	return buf.Bytes(), true
 }
 
 // Rect 绘制可填充/描边的矩形；坐标以左上角为原点、单位为毫米。
@@ -187,15 +222,30 @@ func (p *PageBuilder) Rect(xMM, yMM, widthMM, heightMM float64, fill *Color, str
 	}
 }
 
-// Document 为轻量级纯 Go PDF 1.4 构建器。
+// Document 为轻量级纯 Go PDF 1.4 构建器（默认启用 FlateDecode 流压缩）。
 type Document struct {
-	pages  []*PageBuilder
-	duplex DuplexMode
+	pages           []*PageBuilder
+	duplex          DuplexMode
+	disableCompress bool
+	cjkFontBytes    []byte
+	cjkFontName     string
 }
 
-// NewDocument 创建空白 PDF 文档。
+// NewDocument 创建空白 PDF 文档（默认开启 FlateDecode 流压缩）。
 func NewDocument() *Document {
 	return &Document{}
+}
+
+// SetCompression 控制是否对 PDF 内容流与内嵌字体流启用 FlateDecode 压缩（默认开启）。
+func (d *Document) SetCompression(enabled bool) {
+	d.disableCompress = !enabled
+}
+
+// SetEmbeddedCJKFont 指定用于按需子集化嵌入的 TrueType/TTC 中文字体数据。
+// 若未设置或字体无法解析为 TrueType glyf，则自动回退到 STSong-Light（UniGB-UCS2-H）引用。
+func (d *Document) SetEmbeddedCJKFont(fontBytes []byte, fontName string) {
+	d.cjkFontBytes = fontBytes
+	d.cjkFontName = fontName
 }
 
 // SetDuplex 设置双面打印翻页偏好。
@@ -229,6 +279,21 @@ func (d *Document) Bytes() []byte {
 		buf.WriteString("endobj\n")
 	}
 
+	var subset *SubsetFont
+	if len(d.cjkFontBytes) > 0 {
+		var runes []rune
+		for _, pg := range d.pages {
+			for _, run := range pg.cnRuns {
+				runes = append(runes, []rune(run.text)...)
+			}
+		}
+		if len(runes) > 0 {
+			if sf, err := SubsetTrueType(d.cjkFontBytes, d.cjkFontName, runes); err == nil {
+				subset = sf
+			}
+		}
+	}
+
 	nextID := 1
 	catalogID := nextID
 	nextID++
@@ -242,6 +307,13 @@ func (d *Document) Bytes() []byte {
 	nextID++
 	fontDescriptorID := nextID
 	nextID++
+	var toUnicodeID, fontFile2ID int
+	if subset != nil {
+		toUnicodeID = nextID
+		nextID++
+		fontFile2ID = nextID
+		nextID++
+	}
 
 	pageIDs := make([]int, 0, len(d.pages))
 	hasLabels := false
@@ -266,12 +338,35 @@ func (d *Document) Bytes() []byte {
 			writeObj(imgID, ib.Bytes())
 		}
 
-		contentBytes := []byte(pg.content.String())
+		contentStr := pg.content.String()
+		if len(pg.cnRuns) > 0 {
+			for idx, run := range pg.cnRuns {
+				marker := fmt.Sprintf("\x00GDCN%d\x00", idx)
+				var hex string
+				if subset != nil {
+					hex = subset.EncodeRunesToGIDHex(run.text)
+				} else {
+					hex = encodeUTF16BEHex(run.text)
+				}
+				contentStr = strings.Replace(contentStr, marker, hex, 1)
+			}
+		}
+		contentBytes := []byte(contentStr)
+		filter := ""
+		if !d.disableCompress {
+			if compressed, ok := flateCompress(contentBytes); ok {
+				contentBytes = compressed
+				filter = " /Filter /FlateDecode"
+			}
+		}
 		contentID := nextID
 		nextID++
 		var cb bytes.Buffer
-		fmt.Fprintf(&cb, "<< /Length %d >>\nstream\n", len(contentBytes))
+		fmt.Fprintf(&cb, "<< /Length %d%s >>\nstream\n", len(contentBytes), filter)
 		cb.Write(contentBytes)
+		if len(contentBytes) > 0 && contentBytes[len(contentBytes)-1] != '\n' {
+			cb.WriteByte('\n')
+		}
 		cb.WriteString("endstream")
 		writeObj(contentID, cb.Bytes())
 
@@ -294,11 +389,57 @@ func (d *Document) Bytes() []byte {
 		writeObj(pageID, []byte(pageDict))
 	}
 
-	// Font (Helvetica, 标准 Type1 内置字体；F2 为中文标准 CID 字体引用)
+	// Font (Helvetica 标准 Type1 内置字体；F2 按需子集嵌入 Type0/CIDFontType2 或回退 STSong-Light)
 	writeObj(fontID, []byte("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"))
-	writeObj(cjkFontID, []byte(fmt.Sprintf("<< /Type /Font /Subtype /Type0 /BaseFont /STSong-Light /Encoding /UniGB-UCS2-H /DescendantFonts [%d 0 R] >>", cidFontID)))
-	writeObj(cidFontID, []byte(fmt.Sprintf("<< /Type /Font /Subtype /CIDFontType0 /BaseFont /STSong-Light /CIDSystemInfo << /Registry (Adobe) /Ordering (GB1) /Supplement 4 >> /FontDescriptor %d 0 R /DW 1000 >>", fontDescriptorID)))
-	writeObj(fontDescriptorID, []byte("<< /Type /FontDescriptor /FontName /STSong-Light /Flags 4 /FontBBox [-25 -254 1000 880] /ItalicAngle 0 /Ascent 880 /Descent -120 /CapHeight 880 /StemV 80 >>"))
+	if subset != nil {
+		subsetTag := "GDKSUB+" + subset.FontName
+		writeObj(cjkFontID, []byte(fmt.Sprintf(
+			"<< /Type /Font /Subtype /Type0 /BaseFont /%s /Encoding /Identity-H /DescendantFonts [%d 0 R] /ToUnicode %d 0 R >>",
+			subsetTag, cidFontID, toUnicodeID,
+		)))
+		writeObj(cidFontID, []byte(fmt.Sprintf(
+			"<< /Type /Font /Subtype /CIDFontType2 /BaseFont /%s /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor %d 0 R /CIDToGIDMap /Identity /DW 1000 /W %s >>",
+			subsetTag, fontDescriptorID, subset.FormatWidths(),
+		)))
+		writeObj(fontDescriptorID, []byte(fmt.Sprintf(
+			"<< /Type /FontDescriptor /FontName /%s /Flags 4 /FontBBox [%d %d %d %d] /ItalicAngle 0 /Ascent %d /Descent %d /CapHeight %d /StemV 80 /FontFile2 %d 0 R >>",
+			subsetTag, subset.BBox[0], subset.BBox[1], subset.BBox[2], subset.BBox[3],
+			subset.Ascent, subset.Descent, subset.CapHeight, fontFile2ID,
+		)))
+
+		cmapBytes := subset.EncodeToUnicodeCMap()
+		cmapFilter := ""
+		if !d.disableCompress {
+			if compressed, ok := flateCompress(cmapBytes); ok {
+				cmapBytes = compressed
+				cmapFilter = " /Filter /FlateDecode"
+			}
+		}
+		var cmapBuf bytes.Buffer
+		fmt.Fprintf(&cmapBuf, "<< /Length %d%s >>\nstream\n", len(cmapBytes), cmapFilter)
+		cmapBuf.Write(cmapBytes)
+		cmapBuf.WriteString("\nendstream")
+		writeObj(toUnicodeID, cmapBuf.Bytes())
+
+		fontBytes := subset.TTF
+		fontLen1 := len(fontBytes)
+		fontFilter := ""
+		if !d.disableCompress {
+			if compressed, ok := flateCompress(fontBytes); ok {
+				fontBytes = compressed
+				fontFilter = " /Filter /FlateDecode"
+			}
+		}
+		var ffBuf bytes.Buffer
+		fmt.Fprintf(&ffBuf, "<< /Length %d /Length1 %d%s >>\nstream\n", len(fontBytes), fontLen1, fontFilter)
+		ffBuf.Write(fontBytes)
+		ffBuf.WriteString("\nendstream")
+		writeObj(fontFile2ID, ffBuf.Bytes())
+	} else {
+		writeObj(cjkFontID, []byte(fmt.Sprintf("<< /Type /Font /Subtype /Type0 /BaseFont /STSong-Light /Encoding /UniGB-UCS2-H /DescendantFonts [%d 0 R] >>", cidFontID)))
+		writeObj(cidFontID, []byte(fmt.Sprintf("<< /Type /Font /Subtype /CIDFontType0 /BaseFont /STSong-Light /CIDSystemInfo << /Registry (Adobe) /Ordering (GB1) /Supplement 4 >> /FontDescriptor %d 0 R /DW 1000 >>", fontDescriptorID)))
+		writeObj(fontDescriptorID, []byte("<< /Type /FontDescriptor /FontName /STSong-Light /Flags 4 /FontBBox [-25 -254 1000 880] /ItalicAngle 0 /Ascent 880 /Descent -120 /CapHeight 880 /StemV 80 >>"))
+	}
 
 	// Pages
 	var kids strings.Builder

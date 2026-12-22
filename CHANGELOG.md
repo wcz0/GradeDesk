@@ -4,6 +4,7 @@
 
 ## 0.1.0（未发布）
 
+- PDF 生成器默认启用 `FlateDecode` 内容流压缩，并新增纯 Go TrueType/TTC 中文字体按需子集化嵌入（`Type0`/`CIDFontType2`/`Identity-H`/`ToUnicode`/`FontFile2`，自动递归复合字形并压缩字体流），无系统 TrueType 字体时自动回退标准 `STSong-Light` 引用。
 - 补齐现有页面遗漏交互：`ModelsView` 双审复核模型地址/ID/Key 输入框，`ClassroomView` 班级重命名、归档/恢复与已归档筛选，`GradingView` 原生选文件对话框与套印 PDF 打开文件/打开目录，`UploadView` 已收照片一键送入批改队列，`CalibrationView` 校准 PDF 一键打开与定位目录。
 - 增强判分精度引擎（纯 Go 独立模块）：补齐单选冲突保护与无风格扣分判定、封闭拼写字面比对（断开词半对、确定错拼直判、双审空格豁免、密集拼写按行聚合）、相邻题墨迹归属冲突拦截、T/F 窄笔画/上行尾笔风险评估与划改二次复读/字形救援规划及结构化校验，并接入批改流水线。
 - 第 4 步原卷核对支持随机抽查已自动判分题目（优先划改与 T/F 易混题，可一键跳转原卷与换一批）；支持原地修改标准答案或评分要点后对当前卷或整批作业局部重批（客观题本地零调用重算、主观题仅重批变更题、跳过教师人工改判题），并保留持久化改动与重批历史（`SpotCheckAutoGraded` / `UpdateQuestionAnswerRubric` / `RegradeAfterAnswerChange`）。
