@@ -11,6 +11,7 @@ import {
   Users,
 } from 'lucide-react';
 import { backend } from '../api';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import type {
   Classroom,
   GradingMode,
@@ -67,6 +68,7 @@ export function Step3GradingView({ onNotify }: { onNotify: (msg: string) => void
   const [task, setTask] = useState<GradingTaskState>(EMPTY_TASK);
   const [duplex, setDuplex] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<PaperState | null>(null);
   const [progressText, setProgressText] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [previews, setPreviews] = useState<Record<string, string>>({});
@@ -307,9 +309,13 @@ export function Step3GradingView({ onNotify }: { onNotify: (msg: string) => void
     );
   }
 
-  async function handleDelete(paper: PaperState) {
+  function handleDelete(paper: PaperState) {
     if (task.running) return;
-    if (!window.confirm(`确认移除试卷「${paper.label}」？其已批改结果也会一并移除（不影响原始扫描文件）。`)) return;
+    setPendingDelete(paper);
+  }
+
+  async function confirmDelete(paper: PaperState) {
+    setPendingDelete(null);
     await runAction(
       async () => {
         const updated = await backend.deletePaper(paper.id);
@@ -717,6 +723,22 @@ export function Step3GradingView({ onNotify }: { onNotify: (msg: string) => void
           </div>
         )}
       </div>
+
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title="移除学生试卷？"
+        description={
+          pendingDelete
+            ? `确认移除试卷「${pendingDelete.label}」？其已批改结果也会一并移除（不影响原始扫描文件）。`
+            : ''
+        }
+        confirmText="确认移除"
+        danger
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => {
+          if (pendingDelete) void confirmDelete(pendingDelete);
+        }}
+      />
     </div>
   );
 }

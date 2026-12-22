@@ -13,6 +13,7 @@ import {
   Save,
 } from 'lucide-react';
 import { backend } from '../api';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import type { PaperSize, ProjectHomeState, SystemInfo } from '../types';
 
 interface Props {
@@ -46,6 +47,7 @@ export function HomeView({ info, onNavigate, onNotify }: Props) {
   const [home, setHome] = useState<ProjectHomeState | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<(() => void) | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -78,9 +80,12 @@ export function HomeView({ info, onNavigate, onNotify }: Props) {
     }
   }
 
-  function confirmReplaceDraft() {
-    if (!home?.dirty) return true;
-    return window.confirm('当前有未保存草稿，继续将替换当前工作区内容。可先保存项目后再操作，确定继续吗？');
+  function runWithDraftConfirm(action: () => void) {
+    if (!home?.dirty) {
+      action();
+      return;
+    }
+    setConfirmAction(() => action);
   }
 
   function continueWorkspace(state: ProjectHomeState) {
@@ -88,34 +93,37 @@ export function HomeView({ info, onNavigate, onNotify }: Props) {
   }
 
   function handleNew() {
-    if (!confirmReplaceDraft()) return;
-    void withBusy(async () => {
-      const next = await backend.newProject();
-      setHome(next);
-      onNotify('已新建空白项目');
-      continueWorkspace(next);
+    runWithDraftConfirm(() => {
+      void withBusy(async () => {
+        const next = await backend.newProject();
+        setHome(next);
+        onNotify('已新建空白项目');
+        continueWorkspace(next);
+      });
     });
   }
 
   function handleOpenDialog() {
-    if (!confirmReplaceDraft()) return;
-    void withBusy(async () => {
-      const path = await backend.pickProjectFile();
-      if (!path) return;
-      const next = await backend.openProject(path);
-      setHome(next);
-      onNotify(`已打开项目：${next.project_name || next.workspace_title}`);
-      continueWorkspace(next);
+    runWithDraftConfirm(() => {
+      void withBusy(async () => {
+        const path = await backend.pickProjectFile();
+        if (!path) return;
+        const next = await backend.openProject(path);
+        setHome(next);
+        onNotify(`已打开项目：${next.project_name || next.workspace_title}`);
+        continueWorkspace(next);
+      });
     });
   }
 
   function handleOpenRecent(path: string) {
-    if (!confirmReplaceDraft()) return;
-    void withBusy(async () => {
-      const next = await backend.openProject(path);
-      setHome(next);
-      onNotify(`已打开项目：${next.project_name || next.workspace_title}`);
-      continueWorkspace(next);
+    runWithDraftConfirm(() => {
+      void withBusy(async () => {
+        const next = await backend.openProject(path);
+        setHome(next);
+        onNotify(`已打开项目：${next.project_name || next.workspace_title}`);
+        continueWorkspace(next);
+      });
     });
   }
 
@@ -384,6 +392,19 @@ export function HomeView({ info, onNavigate, onNotify }: Props) {
           )}
         </div>
       </section>
+
+      <ConfirmDialog
+        open={confirmAction !== null}
+        title="替换当前未保存草稿？"
+        description="当前有未保存草稿，继续将替换当前工作区内容。可先保存项目后再操作。"
+        confirmText="继续替换"
+        onCancel={() => setConfirmAction(null)}
+        onConfirm={() => {
+          const fn = confirmAction;
+          setConfirmAction(null);
+          fn?.();
+        }}
+      />
     </div>
   );
 }

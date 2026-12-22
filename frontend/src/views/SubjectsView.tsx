@@ -1,6 +1,7 @@
 import { useEffect, useState, type ChangeEvent } from 'react';
 import { BookOpenCheck, CheckCircle2, FileUp, Plus, ShieldAlert, Trash2 } from 'lucide-react';
 import { backend } from '../api';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import type { SubjectPack, SubjectPreset } from '../types';
 
 const SAMPLE_JSON = JSON.stringify(
@@ -83,6 +84,7 @@ export function SubjectsView({ onNotify }: { onNotify: (msg: string) => void }) 
   const [formRule, setFormRule] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<SubjectPreset | null>(null);
 
   async function refreshPresets() {
     const items = await backend.listSubjectPresets();
@@ -169,8 +171,12 @@ export function SubjectsView({ onNotify }: { onNotify: (msg: string) => void }) 
     }
   }
 
-  async function handleDelete(preset: SubjectPreset) {
-    if (!window.confirm(`删除自定义预设「${preset.name}」？`)) return;
+  function handleDelete(preset: SubjectPreset) {
+    setPendingDelete(preset);
+  }
+
+  async function confirmDelete(preset: SubjectPreset) {
+    setPendingDelete(null);
     setBusy(true);
     try {
       await backend.deleteSubjectPreset(preset.name);
@@ -341,6 +347,18 @@ export function SubjectsView({ onNotify }: { onNotify: (msg: string) => void }) 
           )}
         </div>
       </div>
+
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title="删除自定义学科预设？"
+        description={pendingDelete ? `确定删除自定义预设「${pendingDelete.name}」？删除后无法恢复。` : ''}
+        confirmText="删除"
+        danger
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => {
+          if (pendingDelete) void confirmDelete(pendingDelete);
+        }}
+      />
     </div>
   );
 }
