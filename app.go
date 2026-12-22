@@ -56,6 +56,9 @@ type App struct {
 	batchMu     sync.Mutex
 	batchTask   *GradingTaskState
 	batchCancel context.CancelFunc
+	// updateMu 保护自动更新下载取消函数。
+	updateMu     sync.Mutex
+	updateCancel context.CancelFunc
 	// eventEmit 供测试注入事件发射器；为空时通过 Wails Events 推送。
 	eventEmit func(name string, data ...interface{})
 }
@@ -706,10 +709,28 @@ func (a *App) CheckForUpdate() (updater.CheckResult, error) {
 	return updater.NewClient().Check(ctx, version.AppVersion)
 }
 
-// ApplyUpdate 下载最新匹配的安装包、校验完整性、写入更新内容记录并在重启后自动展示。
+// CancelUpdate 取消正在进行中的自动更新下载任务。
+func (a *App) CancelUpdate() {
+	a.updateMu.Lock()
+	cancel := a.updateCancel
+	a.updateMu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+}
+
+// ApplyUpdate 流式下载最新匹配的安装包、边下边算 SHA-256、推送下载进度并在重启后自动展示更新内容。
 func (a *App) ApplyUpdate() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-	defer cancel()
+	a.updateMu.Lock()
+	a.updateCancel = cancel
+	a.updateMu.Unlock()
+	defer func() {
+		a.updateMu.Lock()
+		a.updateCancel = nil
+		a.updateMu.Unlock()
+		cancel()
+	}()
 	client := updater.NewClient()
 	check, err := client.Check(ctx, version.AppVersion)
 	if err != nil {
@@ -721,7 +742,9 @@ func (a *App) ApplyUpdate() error {
 	if check.Asset == nil {
 		return errors.New("最新版本暂未提供当前系统的自动更新包，请前往 GitHub 发布页手动下载。")
 	}
-	bin, err := client.DownloadAndExtract(ctx, *check.Asset, false)
+	bin, err := client.DownloadAndExtractWithProgress(ctx, *check.Asset, false, func(p updater.DownloadProgress) {
+		a.emitEvent("updater:progress", p)
+	})
 	if err != nil {
 		return err
 	}

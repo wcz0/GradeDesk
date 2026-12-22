@@ -217,8 +217,21 @@ func SelectAsset(assets []ReleaseAsset, goos, goarch string) *ReleaseAsset {
 	return best
 }
 
+// DownloadProgress 描述流式更新下载的实时字节数与百分比进度。
+type DownloadProgress struct {
+	Downloaded int64 `json:"downloaded"`
+	Total      int64 `json:"total"`
+	Percent    int   `json:"percent"`
+}
+
 // DownloadAndExtract 下载附件、校验可选 SHA-256 摘要，并提取可执行文件字节。
 func (c *Client) DownloadAndExtract(ctx context.Context, asset ReleaseAsset, allowHTTP bool) ([]byte, error) {
+	return c.DownloadAndExtractWithProgress(ctx, asset, allowHTTP, nil)
+}
+
+// DownloadAndExtractWithProgress 流式下载附件到临时文件，边下边算 SHA-256 并通过回调上报进度，
+// 支持通过 ctx 随时取消并自动清理未完成的临时文件。
+func (c *Client) DownloadAndExtractWithProgress(ctx context.Context, asset ReleaseAsset, allowHTTP bool, onProgress func(DownloadProgress)) ([]byte, error) {
 	urlStr := strings.TrimSpace(asset.BrowserDownloadURL)
 	if !strings.HasPrefix(strings.ToLower(urlStr), "https://") && !allowHTTP {
 		return nil, errors.New("出于安全考虑，仅允许从 HTTPS 地址下载更新包。")
@@ -243,22 +256,87 @@ func (c *Client) DownloadAndExtract(ctx context.Context, asset ReleaseAsset, all
 		return nil, fmt.Errorf("下载更新返回 HTTP %d。", res.StatusCode)
 	}
 
-	raw, err := io.ReadAll(io.LimitReader(res.Body, MaxDownloadBytes+1))
+	tmp, err := os.CreateTemp("", "gradedesk-update-*")
 	if err != nil {
-		return nil, fmt.Errorf("读取更新包失败：%w", err)
+		return nil, fmt.Errorf("创建临时更新文件失败：%w", err)
 	}
-	if int64(len(raw)) > MaxDownloadBytes {
-		return nil, errors.New("更新包体积超出安全上限。")
+	tmpPath := tmp.Name()
+	defer func() {
+		_ = tmp.Close()
+		_ = os.Remove(tmpPath)
+	}()
+
+	total := res.ContentLength
+	if total <= 0 && asset.Size > 0 {
+		total = asset.Size
 	}
 
-	if err := verifySHA256(raw, asset.Digest); err != nil {
+	hasher := sha256.New()
+	buf := make([]byte, 32*1024)
+	var downloaded int64
+	lastPct := -1
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, fmt.Errorf("已取消更新下载：%w", err)
+		}
+		n, readErr := res.Body.Read(buf)
+		if n > 0 {
+			downloaded += int64(n)
+			if downloaded > MaxDownloadBytes {
+				return nil, errors.New("更新包体积超出安全上限。")
+			}
+			chunk := buf[:n]
+			if _, werr := tmp.Write(chunk); werr != nil {
+				return nil, fmt.Errorf("写入临时更新文件失败：%w", werr)
+			}
+			hasher.Write(chunk)
+			if onProgress != nil {
+				pct := 0
+				if total > 0 {
+					pct = int(downloaded * 100 / total)
+					if pct > 100 {
+						pct = 100
+					}
+				}
+				if pct != lastPct || readErr == io.EOF {
+					lastPct = pct
+					onProgress(DownloadProgress{Downloaded: downloaded, Total: total, Percent: pct})
+				}
+			}
+		}
+		if readErr == io.EOF {
+			break
+		}
+		if readErr != nil {
+			return nil, fmt.Errorf("读取更新包失败：%w", readErr)
+		}
+	}
+	_ = tmp.Close()
+
+	if err := verifySHA256Hex(hex.EncodeToString(hasher.Sum(nil)), asset.Digest); err != nil {
 		return nil, err
 	}
 
+	raw, err := os.ReadFile(tmpPath)
+	if err != nil {
+		return nil, fmt.Errorf("读取临时更新文件失败：%w", err)
+	}
 	if strings.HasSuffix(strings.ToLower(asset.Name), ".zip") {
 		return extractBinaryFromZip(raw, runtime.GOOS)
 	}
 	return raw, nil
+}
+
+func verifySHA256Hex(actualHex, digest string) error {
+	want := strings.TrimSpace(digest)
+	if want == "" {
+		return nil
+	}
+	want = strings.TrimPrefix(strings.ToLower(want), "sha256:")
+	if actualHex != want {
+		return errors.New("更新包 SHA-256 校验未通过，已放弃安装。")
+	}
+	return nil
 }
 
 func verifySHA256(data []byte, digest string) error {
