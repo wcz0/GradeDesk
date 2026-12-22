@@ -27,15 +27,18 @@ const (
 
 // ReadingItem 表示模型对单道题的识别/初判输出。
 type ReadingItem struct {
-	ID            string          `json:"id"`
-	Transcription string          `json:"transcription"`
-	Uncertain     bool            `json:"uncertain"`
-	IsBlank       bool            `json:"is_blank"`
-	RevisionState string          `json:"revision_state,omitempty"`
-	Verdict       Verdict         `json:"verdict,omitempty"`
-	Reason        string          `json:"reason,omitempty"`
-	AnswerBBox    *domain.NormBox `json:"answer_bbox,omitempty"`
-	RequestFailed bool            `json:"model_request_failed,omitempty"`
+	ID              string          `json:"id"`
+	Transcription   string          `json:"transcription"`
+	LiteralChars    []string        `json:"literal_chars,omitempty"`
+	Uncertain       bool            `json:"uncertain"`
+	IsBlank         bool            `json:"is_blank"`
+	RevisionState   string          `json:"revision_state,omitempty"`
+	Verdict         Verdict         `json:"verdict,omitempty"`
+	Reason          string          `json:"reason,omitempty"`
+	AnswerBBox      *domain.NormBox `json:"answer_bbox,omitempty"`
+	OtherChoiceBox  *domain.NormBox `json:"other_choice_box,omitempty"`
+	FinalAnswerBBox *domain.NormBox `json:"final_answer_bbox,omitempty"`
+	RequestFailed   bool            `json:"model_request_failed,omitempty"`
 }
 
 // DualReviewRecord 记录初判与复判模型的独立比对结果。
@@ -69,6 +72,8 @@ type QuestionResult struct {
 	// GradedRevision 记录该题判分时使用的标准答案/评分要点版本；与题目当前 Revision 不一致时需局部重批。
 	GradedRevision int               `json:"graded_revision,omitempty"`
 	DualReview     *DualReviewRecord `json:"dual_review,omitempty"`
+	RevisionExpert string            `json:"revision_expert,omitempty"` // resolved | ambiguous
+	GlyphExpert    string            `json:"glyph_expert,omitempty"`    // resolved | ambiguous
 	Original       *VerdictSnapshot  `json:"original,omitempty"`
 	TeacherVerdict Verdict           `json:"teacher_verdict,omitempty"`
 	TeacherActive  bool              `json:"teacher_active,omitempty"`

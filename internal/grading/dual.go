@@ -45,6 +45,14 @@ func Arbitrate(q domain.Question, first, second ReadingItem, hasSecond bool) Dua
 		return rec
 	}
 
+	// 封闭拼写题双审独立读法仅因空格/分词不同但字母与参考词组完全一致时，优先豁免空格差异定案为正确。
+	if SpacingAgreement(first, second, q) {
+		rec.Status = DualAgreed
+		rec.FinalVerdict = VerdictCorrect
+		rec.Note = "两次读法仅存在词间空格差异，字母与参考拼写完全一致"
+		return rec
+	}
+
 	// 上游 Beta 27 核心不变量：初判、复判都明确判错时，即使转录不同也按错题结算。
 	if v1 == VerdictIncorrect && v2 == VerdictIncorrect && !review1 && !review2 {
 		rec.Status = DualAgreed

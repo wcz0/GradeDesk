@@ -81,6 +81,9 @@ func EvaluateLocal(q domain.Question, r ReadingItem) (Verdict, bool, string) {
 		return VerdictBlank, false, ""
 	}
 	if r.Uncertain {
+		if spec, ok := ParseSpellingSpec(q); ok {
+			return EvaluateSpellingLocal(q, r, spec)
+		}
 		return VerdictNeedsReview, true, "识别结果不确定"
 	}
 	if r.RevisionState != "" && r.RevisionState != "none" {
@@ -94,15 +97,7 @@ func EvaluateLocal(q domain.Question, r ReadingItem) (Verdict, bool, string) {
 
 	switch strings.ToLower(strings.TrimSpace(q.Type)) {
 	case "choice", "single_choice":
-		want := NormalizeChoice(expected)
-		got := NormalizeChoice(r.Transcription)
-		if want == "" || got == "" {
-			return VerdictNeedsReview, true, "选项不明确"
-		}
-		if got == want {
-			return VerdictCorrect, false, ""
-		}
-		return VerdictIncorrect, false, ""
+		return EvaluateChoiceLocal(q, r)
 
 	case "tf", "true_false":
 		want := NormalizeTF(expected)
@@ -116,6 +111,9 @@ func EvaluateLocal(q domain.Question, r ReadingItem) (Verdict, bool, string) {
 		return VerdictIncorrect, false, ""
 
 	case "spelling", "fill", "blank":
+		if spec, ok := ParseSpellingSpec(q); ok {
+			return EvaluateSpellingLocal(q, r, spec)
+		}
 		want := NormalizeText(expected)
 		got := NormalizeText(r.Transcription)
 		if got == "" {
@@ -134,6 +132,23 @@ func EvaluateLocal(q domain.Question, r ReadingItem) (Verdict, bool, string) {
 		return VerdictIncorrect, true, "拼写/填空与标准答案不符，请确认等价表达"
 
 	default:
+		if IsTFQuestion(q) {
+			want := NormalizeTF(expected)
+			got := NormalizeTF(r.Transcription)
+			if want == "" || got == "" {
+				return VerdictNeedsReview, true, "判断符号不明确"
+			}
+			if got == want {
+				return VerdictCorrect, false, ""
+			}
+			return VerdictIncorrect, false, ""
+		}
+		if ChoiceKey(q) != "" {
+			return EvaluateChoiceLocal(q, r)
+		}
+		if spec, ok := ParseSpellingSpec(q); ok {
+			return EvaluateSpellingLocal(q, r, spec)
+		}
 		if r.Verdict == VerdictCorrect || r.Verdict == VerdictIncorrect || r.Verdict == VerdictPartial {
 			return r.Verdict, r.Verdict == VerdictPartial, r.Reason
 		}

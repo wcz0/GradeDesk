@@ -106,6 +106,12 @@ func GradeQuestions(
 						reason = "题框边缘检测到疑似越界墨迹"
 					}
 				}
+				if ownRisk, ownNote := ValidateReadingOwnership(q, r, effective, nil); ownRisk {
+					needsRev = true
+					if reason == "" {
+						reason = ownNote
+					}
+				}
 				results[idx] = QuestionResult{
 					QuestionID:     q.ID,
 					Verdict:        verdict,
