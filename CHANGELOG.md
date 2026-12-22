@@ -4,6 +4,8 @@
 
 ## 0.1.0（未发布）
 
+- `frontend/src/api.ts` 绑定签名直接复用 Wails 自动生成的 `frontend/wailsjs/go/main/App` 类型，并在 CI 中新增 `wails generate module` 步骤防止前后端接口漂移（同时修正 `SaveQuestions`/`OverrideVerdict`/`UpdateQuestionAnswerRubric`/`RegradeAfterAnswerChange` 返回类型）。
+- 拆分 `app.go`（910 行缩减至 142 行）为 `app_workspace.go`、`app_models_facade.go`、`app_subjects.go`、`app_classroom_facade.go`、`app_system.go` 五个领域门面文件，提升可维护性。
 - 新增扫描质量与尺寸异常拦截检测（`vision.CheckScanQuality`，覆盖低分辨率、纸型宽高比偏差、曝光异常与清晰度拉普拉斯方差）。
 - 新增按设备+纸型的打印校准档案持久化与防重印确认记录（`printcal.ProfileStore` / `ConfirmPrintJob`）。
 - 新增试卷题框模板持久化与复用绑定（`store.TemplateStore`、`ListPaperTemplates` / `SaveCurrentAsTemplate` / `ApplyPaperTemplate` / `DeletePaperTemplate`）。

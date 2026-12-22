@@ -1,9 +1,6 @@
+import type * as GeneratedApp from '../wailsjs/go/main/App';
 import type {
   AIDraftResult,
-  CalPoint,
-  Classroom,
-  DeprecatedModelCheck,
-  ErrorLogEntry,
   GradingRunOutput,
   GradingTaskState,
   MatchResult,
@@ -11,119 +8,16 @@ import type {
   ModelConfig,
   PaperSize,
   PaperState,
-  PendingUpdateNotes,
-  ProjectHomeState,
-  ProviderSpec,
   Question,
   RegradeResult,
   ReviewState,
-  RosterImportResult,
-  RosterPreviewResponse,
-  SpotCheckItem,
   Student,
-  SubjectPack,
-  SubjectPreset,
-  SystemInfo,
-  UpdateCheckResult,
-  VisionProbeResult,
   WorkspaceState,
 } from './types';
 
-interface WailsAppBridge {
-  GetSystemInfo(): Promise<SystemInfo>;
-  GetProjectHome(): Promise<ProjectHomeState>;
-  NewProject(): Promise<ProjectHomeState>;
-  ResumeDraft(): Promise<ProjectHomeState>;
-  PickProjectFile(): Promise<string>;
-  PickProjectSavePath(defaultName: string): Promise<string>;
-  OpenProject(path: string): Promise<ProjectHomeState>;
-  SaveProjectTo(path: string): Promise<ProjectHomeState>;
-  SaveCurrentProject(): Promise<ProjectHomeState>;
-  GetWorkspace(): Promise<WorkspaceState>;
-  SaveWorkspace(ws: WorkspaceState): Promise<WorkspaceState>;
-  LoadSampleAssignment(): Promise<WorkspaceState>;
-  PickSheetFiles(): Promise<string[]>;
-  ImportSheetFiles(paths: string[], kind: string): Promise<WorkspaceState>;
-  ReadLocalPDFBase64(path: string): Promise<string>;
-  SaveSheetPageImage(dataUrl: string, name: string, kind: string): Promise<WorkspaceState>;
-  GetSheetPagePreview(id: string, maxEdge: number): Promise<string>;
-  RotateSheetPage(id: string, quarterTurns: number): Promise<WorkspaceState>;
-  DeleteSheetPage(id: string): Promise<WorkspaceState>;
-  ReorderSheetPages(ids: string[]): Promise<WorkspaceState>;
-  SaveQuestions(questions: Question[]): Promise<WorkspaceState>;
-  AIDraftQuestions(sheetID: string, pageNo: number): Promise<AIDraftResult>;
-  RunDemoGrading(): Promise<GradingRunOutput>;
-  RunLiveGrading(imagePath: string): Promise<GradingRunOutput>;
-  OverrideVerdict(questionID: string, verdict: string): Promise<GradingRunOutput>;
-  ExportOverlayPDF(filename: string): Promise<string>;
-  PickPaperFiles(): Promise<string[]>;
-  PickLatePaperFiles(): Promise<string[]>;
-  ImportPaperStack(paths: string[], duplex: boolean): Promise<WorkspaceState>;
-  AppendLatePapers(paths: string[]): Promise<WorkspaceState>;
-  GetPaperPagePreview(paperID: string, pageIndex: number, maxEdge: number): Promise<string>;
-  SetPaperExcluded(paperID: string, excluded: boolean): Promise<WorkspaceState>;
-  SavePaperHeader(paperID: string, headerText: string): Promise<WorkspaceState>;
-  AssignPaperStudent(paperID: string, classID: string, studentID: string): Promise<WorkspaceState>;
-  AutoPairPaperHeaders(classID: string): Promise<WorkspaceState>;
-  AutoPairLatePaperHeaders(classID: string): Promise<WorkspaceState>;
-  DeletePaper(paperID: string): Promise<WorkspaceState>;
-  SaveGradingMode(mode: string): Promise<WorkspaceState>;
-  StartBatchGrading(): Promise<GradingTaskState>;
-  StartLateBatchGrading(): Promise<GradingTaskState>;
-  CancelGradingTask(): Promise<GradingTaskState>;
-  GetGradingTask(): Promise<GradingTaskState>;
-  GetModelConfig(): Promise<ModelConfig>;
-  SaveModelConfig(cfg: ModelConfig): Promise<ModelConfig>;
-  TestModelConnection(cfg: ModelConfig): Promise<string>;
-  TestModelVision(cfg: ModelConfig): Promise<VisionProbeResult>;
-  ListAvailableModels(baseURL: string, apiKeys: string, allowEmptyKey: boolean): Promise<string[]>;
-  TestStageVision(stage: string, cfg: ModelConfig): Promise<VisionProbeResult>;
-  ListSubjectPresets(): Promise<SubjectPreset[]>;
-  ValidateSubjectPackJSON(raw: string): Promise<SubjectPack>;
-  SaveSubjectPreset(name: string, version: string, rule: string): Promise<SubjectPreset>;
-  ImportSubjectPackJSON(raw: string): Promise<SubjectPreset>;
-  DeleteSubjectPreset(name: string): Promise<void>;
-  ListClasses(includeArchived: boolean): Promise<Classroom[]>;
-  CreateClass(name: string): Promise<string>;
-  RenameClass(classID: string, name: string): Promise<string>;
-  SetClassArchived(classID: string, archived: boolean): Promise<void>;
-  PickSingleGradingFile(): Promise<string>;
-  OpenLocalPath(target: string): Promise<void>;
-  RevealLocalFile(target: string): Promise<void>;
-  ImportUploadedPhotos(files: string[]): Promise<WorkspaceState>;
-  SaveClassStudents(classID: string, students: Student[]): Promise<void>;
-  MatchRosterHeader(classID: string, headerText: string): Promise<MatchResult>;
-  ExportGradesCSV(classID: string, filename: string): Promise<string>;
-  PickRosterFile(): Promise<string>;
-  PreviewRosterImport(classID: string, path: string): Promise<RosterPreviewResponse>;
-  ImportRoster(classID: string, path: string, sheetName: string, allowConflicts: boolean): Promise<RosterImportResult>;
-  ComputeCalibrationPoint(x: number, y: number, paper: PaperSize, shifts: number[]): Promise<CalPoint>;
-  ExportCalibrationSheetPDF(paper: PaperSize, filename: string): Promise<string>;
-  ListLLMProviders(): Promise<ProviderSpec[]>;
-  ValidateLLMEndpoint(rawURL: string): Promise<string>;
-  CheckDeprecatedModel(modelID: string): Promise<DeprecatedModelCheck>;
-  StartMobileUpload(): Promise<MobileUploadStatus>;
-  StopMobileUpload(): Promise<void>;
-  GetMobileUploadStatus(): Promise<MobileUploadStatus>;
-  CheckForUpdate(): Promise<UpdateCheckResult>;
-  ApplyUpdate(): Promise<void>;
-  ConsumePendingUpdateNotes(): Promise<PendingUpdateNotes | null>;
-  OpenExternalURL(rawURL: string): Promise<void>;
-  ReportFrontendError(source: string, message: string, stack: string): Promise<ErrorLogEntry>;
-  ListErrorLogs(): Promise<ErrorLogEntry[]>;
-  ClearErrorLogs(): Promise<void>;
-  FormatErrorReport(userNote: string): Promise<string>;
-  OpenGitHubIssue(userNote: string): Promise<string>;
-  GetReviewState(): Promise<ReviewState>;
-  OverridePaperVerdict(paperID: string, questionID: string, verdict: string): Promise<ReviewState>;
-  UndoPaperVerdict(paperID: string, questionID: string): Promise<ReviewState>;
-  RestorePaperVerdict(paperID: string, questionID: string): Promise<ReviewState>;
-  SaveMarkOffset(xMM: number, yMM: number): Promise<ReviewState>;
-  ExportReviewOverlayPDF(paperID: string, filename: string): Promise<string>;
-  SpotCheckAutoGraded(paperID: string, count: number): Promise<SpotCheckItem[]>;
-  UpdateQuestionAnswerRubric(questionID: string, answer: string, rubric: string): Promise<ReviewState>;
-  RegradeAfterAnswerChange(scope: string, paperID: string): Promise<RegradeResult>;
-}
+// 直接以 Wails 自动生成的 frontend/wailsjs/go/main/App 签名作为唯一来源，
+// 防止前后端方法名、参数数量或返回类型漂移。
+type WailsAppBridge = typeof GeneratedApp;
 
 interface WailsRuntimeBridge {
   EventsOnMultiple(eventName: string, callback: (...data: unknown[]) => void, maxCallbacks: number): void;
@@ -160,38 +54,51 @@ export const backend = {
   openProject: (path: string) => bridge().OpenProject(path),
   saveProjectTo: (path: string) => bridge().SaveProjectTo(path),
   saveCurrentProject: () => bridge().SaveCurrentProject(),
-  getWorkspace: () => bridge().GetWorkspace(),
-  saveWorkspace: (ws: WorkspaceState) => bridge().SaveWorkspace(ws),
-  loadSampleAssignment: () => bridge().LoadSampleAssignment(),
+  getWorkspace: () => bridge().GetWorkspace() as unknown as Promise<WorkspaceState>,
+  saveWorkspace: (ws: WorkspaceState) =>
+    bridge().SaveWorkspace(ws as never) as unknown as Promise<WorkspaceState>,
+  loadSampleAssignment: () => bridge().LoadSampleAssignment() as unknown as Promise<WorkspaceState>,
   pickSheetFiles: () => bridge().PickSheetFiles(),
-  importSheetFiles: (paths: string[], kind: string) => bridge().ImportSheetFiles(paths, kind),
+  importSheetFiles: (paths: string[], kind: string) =>
+    bridge().ImportSheetFiles(paths, kind) as unknown as Promise<WorkspaceState>,
   readLocalPDFBase64: (path: string) => bridge().ReadLocalPDFBase64(path),
   saveSheetPageImage: (dataUrl: string, name: string, kind: string) =>
-    bridge().SaveSheetPageImage(dataUrl, name, kind),
+    bridge().SaveSheetPageImage(dataUrl, name, kind) as unknown as Promise<WorkspaceState>,
   getSheetPagePreview: (id: string, maxEdge: number) => bridge().GetSheetPagePreview(id, maxEdge),
-  rotateSheetPage: (id: string, quarterTurns: number) => bridge().RotateSheetPage(id, quarterTurns),
-  deleteSheetPage: (id: string) => bridge().DeleteSheetPage(id),
-  reorderSheetPages: (ids: string[]) => bridge().ReorderSheetPages(ids),
-  saveQuestions: (questions: Question[]) => bridge().SaveQuestions(questions),
-  aiDraftQuestions: (sheetID: string, pageNo: number) => bridge().AIDraftQuestions(sheetID, pageNo),
-  runDemoGrading: () => bridge().RunDemoGrading(),
-  runLiveGrading: (imagePath: string) => bridge().RunLiveGrading(imagePath),
-  overrideVerdict: (questionID: string, verdict: string) => bridge().OverrideVerdict(questionID, verdict),
+  rotateSheetPage: (id: string, quarterTurns: number) =>
+    bridge().RotateSheetPage(id, quarterTurns) as unknown as Promise<WorkspaceState>,
+  deleteSheetPage: (id: string) => bridge().DeleteSheetPage(id) as unknown as Promise<WorkspaceState>,
+  reorderSheetPages: (ids: string[]) => bridge().ReorderSheetPages(ids) as unknown as Promise<WorkspaceState>,
+  saveQuestions: (questions: Question[]) =>
+    bridge().SaveQuestions(questions) as unknown as Promise<WorkspaceState>,
+  aiDraftQuestions: (sheetID: string, pageNo: number) =>
+    bridge().AIDraftQuestions(sheetID, pageNo) as unknown as Promise<AIDraftResult>,
+  runDemoGrading: () => bridge().RunDemoGrading() as unknown as Promise<GradingRunOutput>,
+  runLiveGrading: (imagePath: string) =>
+    bridge().RunLiveGrading(imagePath) as unknown as Promise<GradingRunOutput>,
+  overrideVerdict: (questionID: string, verdict: string) =>
+    bridge().OverrideVerdict(questionID, verdict) as unknown as Promise<GradingRunOutput>,
   exportOverlayPDF: (filename: string) => bridge().ExportOverlayPDF(filename),
   pickPaperFiles: () => bridge().PickPaperFiles(),
   pickLatePaperFiles: () => bridge().PickLatePaperFiles(),
-  importPaperStack: (paths: string[], duplex: boolean) => bridge().ImportPaperStack(paths, duplex),
-  appendLatePapers: (paths: string[]) => bridge().AppendLatePapers(paths),
+  importPaperStack: (paths: string[], duplex: boolean) =>
+    bridge().ImportPaperStack(paths, duplex) as unknown as Promise<WorkspaceState>,
+  appendLatePapers: (paths: string[]) =>
+    bridge().AppendLatePapers(paths) as unknown as Promise<WorkspaceState>,
   getPaperPagePreview: (paperID: string, pageIndex: number, maxEdge: number) =>
     bridge().GetPaperPagePreview(paperID, pageIndex, maxEdge),
-  setPaperExcluded: (paperID: string, excluded: boolean) => bridge().SetPaperExcluded(paperID, excluded),
-  savePaperHeader: (paperID: string, headerText: string) => bridge().SavePaperHeader(paperID, headerText),
+  setPaperExcluded: (paperID: string, excluded: boolean) =>
+    bridge().SetPaperExcluded(paperID, excluded) as unknown as Promise<WorkspaceState>,
+  savePaperHeader: (paperID: string, headerText: string) =>
+    bridge().SavePaperHeader(paperID, headerText) as unknown as Promise<WorkspaceState>,
   assignPaperStudent: (paperID: string, classID: string, studentID: string) =>
-    bridge().AssignPaperStudent(paperID, classID, studentID),
-  autoPairPaperHeaders: (classID: string) => bridge().AutoPairPaperHeaders(classID),
-  autoPairLatePaperHeaders: (classID: string) => bridge().AutoPairLatePaperHeaders(classID),
-  deletePaper: (paperID: string) => bridge().DeletePaper(paperID),
-  saveGradingMode: (mode: string) => bridge().SaveGradingMode(mode),
+    bridge().AssignPaperStudent(paperID, classID, studentID) as unknown as Promise<WorkspaceState>,
+  autoPairPaperHeaders: (classID: string) =>
+    bridge().AutoPairPaperHeaders(classID) as unknown as Promise<WorkspaceState>,
+  autoPairLatePaperHeaders: (classID: string) =>
+    bridge().AutoPairLatePaperHeaders(classID) as unknown as Promise<WorkspaceState>,
+  deletePaper: (paperID: string) => bridge().DeletePaper(paperID) as unknown as Promise<WorkspaceState>,
+  saveGradingMode: (mode: string) => bridge().SaveGradingMode(mode) as unknown as Promise<WorkspaceState>,
   startBatchGrading: () => bridge().StartBatchGrading(),
   startLateBatchGrading: () => bridge().StartLateBatchGrading(),
   cancelGradingTask: () => bridge().CancelGradingTask(),
@@ -229,9 +136,11 @@ export const backend = {
   pickSingleGradingFile: () => bridge().PickSingleGradingFile(),
   openLocalPath: (target: string) => bridge().OpenLocalPath(target),
   revealLocalFile: (target: string) => bridge().RevealLocalFile(target),
-  importUploadedPhotos: (files: string[]) => bridge().ImportUploadedPhotos(files),
+  importUploadedPhotos: (files: string[]) =>
+    bridge().ImportUploadedPhotos(files) as unknown as Promise<WorkspaceState>,
   saveClassStudents: (classID: string, students: Student[]) => bridge().SaveClassStudents(classID, students),
-  matchRosterHeader: (classID: string, headerText: string) => bridge().MatchRosterHeader(classID, headerText),
+  matchRosterHeader: (classID: string, headerText: string) =>
+    bridge().MatchRosterHeader(classID, headerText) as unknown as Promise<MatchResult>,
   exportGradesCSV: (classID: string, filename: string) => bridge().ExportGradesCSV(classID, filename),
   pickRosterFile: () => bridge().PickRosterFile(),
   previewRosterImport: (classID: string, path: string) => bridge().PreviewRosterImport(classID, path),
@@ -263,19 +172,20 @@ export const backend = {
   clearErrorLogs: () => bridge().ClearErrorLogs(),
   formatErrorReport: (userNote: string) => bridge().FormatErrorReport(userNote),
   openGitHubIssue: (userNote: string) => bridge().OpenGitHubIssue(userNote),
-  getReviewState: () => bridge().GetReviewState(),
+  getReviewState: () => bridge().GetReviewState() as unknown as Promise<ReviewState>,
   overridePaperVerdict: (paperID: string, questionID: string, verdict: string) =>
-    bridge().OverridePaperVerdict(paperID, questionID, verdict),
+    bridge().OverridePaperVerdict(paperID, questionID, verdict) as unknown as Promise<ReviewState>,
   undoPaperVerdict: (paperID: string, questionID: string) =>
-    bridge().UndoPaperVerdict(paperID, questionID),
+    bridge().UndoPaperVerdict(paperID, questionID) as unknown as Promise<ReviewState>,
   restorePaperVerdict: (paperID: string, questionID: string) =>
-    bridge().RestorePaperVerdict(paperID, questionID),
-  saveMarkOffset: (xMM: number, yMM: number) => bridge().SaveMarkOffset(xMM, yMM),
+    bridge().RestorePaperVerdict(paperID, questionID) as unknown as Promise<ReviewState>,
+  saveMarkOffset: (xMM: number, yMM: number) =>
+    bridge().SaveMarkOffset(xMM, yMM) as unknown as Promise<ReviewState>,
   exportReviewOverlayPDF: (paperID: string, filename: string) =>
     bridge().ExportReviewOverlayPDF(paperID, filename),
   spotCheckAutoGraded: (paperID: string, count: number) => bridge().SpotCheckAutoGraded(paperID, count),
   updateQuestionAnswerRubric: (questionID: string, answer: string, rubric: string) =>
-    bridge().UpdateQuestionAnswerRubric(questionID, answer, rubric),
+    bridge().UpdateQuestionAnswerRubric(questionID, answer, rubric) as unknown as Promise<ReviewState>,
   regradeAfterAnswerChange: (scope: string, paperID: string) =>
-    bridge().RegradeAfterAnswerChange(scope, paperID),
+    bridge().RegradeAfterAnswerChange(scope, paperID) as unknown as Promise<RegradeResult>,
 };
