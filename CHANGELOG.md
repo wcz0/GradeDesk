@@ -4,6 +4,7 @@
 
 ## 0.1.0（未发布）
 
+- 新增扫描质量与尺寸异常拦截检测（`vision.CheckScanQuality`，覆盖低分辨率、纸型宽高比偏差、曝光异常与清晰度拉普拉斯方差）。
 - 新增按设备+纸型的打印校准档案持久化与防重印确认记录（`printcal.ProfileStore` / `ConfirmPrintJob`）。
 - 新增试卷题框模板持久化与复用绑定（`store.TemplateStore`、`ListPaperTemplates` / `SaveCurrentAsTemplate` / `ApplyPaperTemplate` / `DeletePaperTemplate`）。
 - 优化 `internal/vision` 热路径（`Rotate90CW` / `ResizeBilinear` / `WarpPerspective`）直访 `Pix` 切片并补充基准测试。
