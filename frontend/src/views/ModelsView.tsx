@@ -136,6 +136,39 @@ export function ModelsView({ onNotify }: { onNotify?: (msg: string) => void }) {
           开启双模型疑点复核
         </label>
 
+        {cfg.dual_enabled && (
+          <div className="mt-3 grid gap-3 rounded-xl border border-teal-100 bg-teal-50/40 p-4 sm:grid-cols-2">
+            <label className="block text-xs text-slate-600">
+              复核模型接口地址（留空则复用主地址）
+              <input
+                value={cfg.review_base_url ?? ''}
+                onChange={(e) => setCfg((c) => ({ ...c, review_base_url: e.target.value }))}
+                placeholder="https://..."
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs focus:border-teal-600 focus:outline-none"
+              />
+            </label>
+            <label className="block text-xs text-slate-600">
+              复核模型 ID（留空则复用主模型，建议选视觉模型）
+              <input
+                value={cfg.review_model ?? ''}
+                onChange={(e) => setCfg((c) => ({ ...c, review_model: e.target.value }))}
+                placeholder="例如：qwen3.8-flash"
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs focus:border-teal-600 focus:outline-none"
+              />
+            </label>
+            <label className="block text-xs text-slate-600 sm:col-span-2">
+              复核模型 API Key（留空则复用主 Key）
+              <input
+                type="password"
+                value={cfg.review_api_keys ?? ''}
+                onChange={(e) => setCfg((c) => ({ ...c, review_api_keys: e.target.value }))}
+                placeholder="sk-..."
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs focus:border-teal-600 focus:outline-none"
+              />
+            </label>
+          </div>
+        )}
+
         <div className="mt-4 flex flex-wrap items-center gap-2.5">
           <button
             onClick={() => void save()}

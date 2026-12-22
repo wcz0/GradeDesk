@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { RefreshCw, Smartphone, Square } from 'lucide-react';
+import { RefreshCw, Send, Smartphone, Square } from 'lucide-react';
 import { backend } from '../api';
 import type { MobileUploadStatus } from '../types';
 
@@ -41,6 +41,19 @@ export function UploadView({ onNotify }: { onNotify: (msg: string) => void }) {
       }
     } catch (e) {
       onNotify(`操作失败：${(e as Error).message}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function sendToGradingQueue() {
+    if (status.files.length === 0) return;
+    setBusy(true);
+    try {
+      const ws = await backend.importUploadedPhotos(status.files);
+      onNotify(`已将 ${status.files.length} 张照片送入整班批改队列（当前共 ${ws.papers?.length ?? 0} 份试卷）`);
+    } catch (e) {
+      onNotify(`送入批改队列失败：${(e as Error).message}`);
     } finally {
       setBusy(false);
     }
@@ -114,7 +127,18 @@ export function UploadView({ onNotify }: { onNotify: (msg: string) => void }) {
       </div>
 
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-        <h3 className="text-sm font-semibold text-slate-900">已接收照片（{status.files.length}）</h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold text-slate-900">已接收照片（{status.files.length}）</h3>
+          {status.files.length > 0 && (
+            <button
+              disabled={busy}
+              onClick={() => void sendToGradingQueue()}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-teal-800 disabled:opacity-60"
+            >
+              <Send className="h-3.5 w-3.5" /> 送入批改队列
+            </button>
+          )}
+        </div>
         {status.files.length === 0 ? (
           <p className="mt-3 text-xs text-slate-500">暂无已上传图像。</p>
         ) : (

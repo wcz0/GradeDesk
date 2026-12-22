@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, FileDown, Play, Sparkles, Wand2 } from 'lucide-react';
+import { CheckCircle2, ExternalLink, FileDown, FolderOpen, Play, Sparkles, Wand2 } from 'lucide-react';
 import { backend } from '../api';
 import type { BatchSummary, Verdict, WorkspaceState } from '../types';
 
@@ -111,6 +111,17 @@ export function GradingView({ onNotify }: { onNotify: (msg: string) => void }) {
     }
   }
 
+  async function handlePickFile() {
+    try {
+      const picked = await backend.pickSingleGradingFile();
+      if (picked) {
+        setImagePath(picked);
+      }
+    } catch (e) {
+      onNotify(`选择文件失败：${String(e)}`);
+    }
+  }
+
   async function handleExportOverlay() {
     try {
       const path = await backend.exportOverlayPDF('overlay-marks.pdf');
@@ -118,6 +129,18 @@ export function GradingView({ onNotify }: { onNotify: (msg: string) => void }) {
       onNotify('已导出红勾/红圈原纸套印 PDF');
     } catch (e) {
       onNotify(String(e));
+    }
+  }
+
+  async function handleOpenPath(path: string, reveal: boolean) {
+    try {
+      if (reveal) {
+        await backend.revealLocalFile(path);
+      } else {
+        await backend.openLocalPath(path);
+      }
+    } catch (e) {
+      onNotify(`打开失败：${String(e)}`);
     }
   }
 
@@ -160,9 +183,16 @@ export function GradingView({ onNotify }: { onNotify: (msg: string) => void }) {
           <input
             value={imagePath}
             onChange={(e) => setImagePath(e.target.value)}
-            placeholder="填入学生试卷图片（JPG/PNG）或扫描版 PDF 本机路径，使用已配置的 AI 真实批改"
+            placeholder="填入或选择学生试卷图片（JPG/PNG）或扫描版 PDF，使用已配置的 AI 真实批改"
             className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-xs focus:border-teal-600 focus:outline-none"
           />
+          <button
+            disabled={busy}
+            onClick={() => void handlePickFile()}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+          >
+            <FolderOpen className="h-3.5 w-3.5" /> 选择文件
+          </button>
           <button
             disabled={busy}
             onClick={() => void handleLiveRun()}
@@ -214,9 +244,25 @@ export function GradingView({ onNotify }: { onNotify: (msg: string) => void }) {
               </button>
             </div>
             {overlayPath && (
-              <div className="mb-4 flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
-                <CheckCircle2 className="h-4 w-4 shrink-0" />
-                <span className="break-all font-mono">{overlayPath}</span>
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+                <div className="flex min-w-0 items-center gap-2">
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  <span className="break-all font-mono">{overlayPath}</span>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    onClick={() => void handleOpenPath(overlayPath, false)}
+                    className="inline-flex items-center gap-1 rounded-md border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-medium text-emerald-800 hover:bg-emerald-100"
+                  >
+                    <ExternalLink className="h-3 w-3" /> 打开文件
+                  </button>
+                  <button
+                    onClick={() => void handleOpenPath(overlayPath, true)}
+                    className="inline-flex items-center gap-1 rounded-md border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-medium text-emerald-800 hover:bg-emerald-100"
+                  >
+                    <FolderOpen className="h-3 w-3" /> 打开目录
+                  </button>
+                </div>
               </div>
             )}
 

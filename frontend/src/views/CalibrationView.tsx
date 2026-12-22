@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { FileDown, Printer } from 'lucide-react';
+import { ExternalLink, FileDown, FolderOpen, Printer } from 'lucide-react';
 import { backend } from '../api';
 import type { CalPoint, PaperSize } from '../types';
 
@@ -38,6 +38,19 @@ export function CalibrationView({ onNotify }: { onNotify: (msg: string) => void 
     }
   }
 
+  async function openPDF(reveal: boolean) {
+    if (!pdfPath) return;
+    try {
+      if (reveal) {
+        await backend.revealLocalFile(pdfPath);
+      } else {
+        await backend.openLocalPath(pdfPath);
+      }
+    } catch (e) {
+      onNotify(`打开失败：${String(e)}`);
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
@@ -70,7 +83,23 @@ export function CalibrationView({ onNotify }: { onNotify: (msg: string) => void 
           >
             <FileDown className="h-3.5 w-3.5" /> 导出五点校准测试纸 PDF
           </button>
-          {pdfPath && <span className="break-all font-mono text-xs text-emerald-700">{pdfPath}</span>}
+          {pdfPath && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="break-all font-mono text-xs text-emerald-700">{pdfPath}</span>
+              <button
+                onClick={() => void openPDF(false)}
+                className="inline-flex items-center gap-1 rounded-md border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-800 hover:bg-emerald-100"
+              >
+                <ExternalLink className="h-3 w-3" /> 打开 PDF
+              </button>
+              <button
+                onClick={() => void openPDF(true)}
+                className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+              >
+                <FolderOpen className="h-3 w-3" /> 打开目录
+              </button>
+            </div>
+          )}
         </div>
       </div>
 

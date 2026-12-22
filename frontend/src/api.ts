@@ -83,7 +83,12 @@ interface WailsAppBridge {
   DeleteSubjectPreset(name: string): Promise<void>;
   ListClasses(includeArchived: boolean): Promise<Classroom[]>;
   CreateClass(name: string): Promise<string>;
+  RenameClass(classID: string, name: string): Promise<string>;
   SetClassArchived(classID: string, archived: boolean): Promise<void>;
+  PickSingleGradingFile(): Promise<string>;
+  OpenLocalPath(target: string): Promise<void>;
+  RevealLocalFile(target: string): Promise<void>;
+  ImportUploadedPhotos(files: string[]): Promise<WorkspaceState>;
   SaveClassStudents(classID: string, students: Student[]): Promise<void>;
   MatchRosterHeader(classID: string, headerText: string): Promise<MatchResult>;
   ExportGradesCSV(classID: string, filename: string): Promise<string>;
@@ -214,7 +219,12 @@ export const backend = {
   deleteSubjectPreset: (name: string) => bridge().DeleteSubjectPreset(name),
   listClasses: (includeArchived = false) => bridge().ListClasses(includeArchived),
   createClass: (name: string) => bridge().CreateClass(name),
+  renameClass: (classID: string, name: string) => bridge().RenameClass(classID, name),
   setClassArchived: (classID: string, archived: boolean) => bridge().SetClassArchived(classID, archived),
+  pickSingleGradingFile: () => bridge().PickSingleGradingFile(),
+  openLocalPath: (target: string) => bridge().OpenLocalPath(target),
+  revealLocalFile: (target: string) => bridge().RevealLocalFile(target),
+  importUploadedPhotos: (files: string[]) => bridge().ImportUploadedPhotos(files),
   saveClassStudents: (classID: string, students: Student[]) => bridge().SaveClassStudents(classID, students),
   matchRosterHeader: (classID: string, headerText: string) => bridge().MatchRosterHeader(classID, headerText),
   exportGradesCSV: (classID: string, filename: string) => bridge().ExportGradesCSV(classID, filename),

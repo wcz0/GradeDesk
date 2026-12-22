@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Archive,
+  ArchiveRestore,
   ClipboardPaste,
   CopyCheck,
   Download,
   FileSpreadsheet,
+  Pencil,
   Plus,
   Search,
   Trash2,
@@ -23,6 +26,9 @@ export function ClassroomView({ onNotify }: { onNotify: (msg: string) => void })
   const [classes, setClasses] = useState<Classroom[]>([]);
   const [selectedID, setSelectedID] = useState('');
   const [newClassName, setNewClassName] = useState('');
+  const [showArchived, setShowArchived] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const [renameDraft, setRenameDraft] = useState('');
   const [students, setStudents] = useState<Student[]>([]);
   const [pastedNames, setPastedNames] = useState('');
   const [saveSummary, setSaveSummary] = useState('');
@@ -45,10 +51,10 @@ export function ClassroomView({ onNotify }: { onNotify: (msg: string) => void })
   const duplicateCount = useMemo(() => dedupeRoster(students).removed, [students]);
   const current = classes.find((c) => c.id === selectedID) ?? null;
 
-  async function refresh(keepID?: string) {
-    const list = await backend.listClasses(false);
+  async function refresh(keepID?: string, includeArchived = showArchived) {
+    const list = await backend.listClasses(includeArchived);
     setClasses(list);
-    const active = keepID || selectedID || list[0]?.id || '';
+    const active = keepID && list.some((c) => c.id === keepID) ? keepID : list.some((c) => c.id === selectedID) ? selectedID : list[0]?.id || '';
     setSelectedID(active);
     const activeClass = list.find((c) => c.id === active) ?? null;
     setStudents(activeClass ? activeClass.students.map((s) => ({ ...s })) : []);
@@ -57,18 +63,43 @@ export function ClassroomView({ onNotify }: { onNotify: (msg: string) => void })
   }
 
   useEffect(() => {
-    void refresh().catch((e) => onNotify(`加载班级失败：${errText(e)}`));
-  }, []);
+    void refresh(undefined, showArchived).catch((e) => onNotify(`加载班级失败：${errText(e)}`));
+  }, [showArchived]);
 
   function selectClass(id: string) {
     const item = classes.find((c) => c.id === id);
     setSelectedID(id);
+    setRenaming(false);
     setStudents(item ? item.students.map((s) => ({ ...s })) : []);
     setDirtyStudents(false);
     setSaveSummary('');
     setPendingImport(null);
     setMatchResult(null);
     setError(null);
+  }
+
+  async function handleRenameClass() {
+    if (!current || !renameDraft.trim()) return;
+    try {
+      await backend.renameClass(current.id, renameDraft.trim());
+      setRenaming(false);
+      await refresh(current.id);
+      onNotify('班级名称已更新');
+    } catch (e) {
+      setError(errText(e));
+    }
+  }
+
+  async function handleToggleArchive() {
+    if (!current) return;
+    const nextArchived = !current.archived;
+    try {
+      await backend.setClassArchived(current.id, nextArchived);
+      await refresh(nextArchived && !showArchived ? undefined : current.id);
+      onNotify(nextArchived ? '班级已归档（可勾选「显示已归档」查看与恢复）' : '班级已恢复');
+    } catch (e) {
+      setError(errText(e));
+    }
   }
 
   async function handleCreateClass() {
@@ -244,7 +275,15 @@ export function ClassroomView({ onNotify }: { onNotify: (msg: string) => void })
             新建
           </button>
         </div>
-        <div className="mt-3 space-y-1.5">
+        <label className="mt-2.5 inline-flex items-center gap-1.5 text-[11px] text-slate-500">
+          <input
+            type="checkbox"
+            checked={showArchived}
+            onChange={(e) => setShowArchived(e.target.checked)}
+          />
+          显示已归档班级
+        </label>
+        <div className="mt-2.5 space-y-1.5">
           {classes.length === 0 ? (
             <p className="text-xs text-slate-400">暂无班级，请先新建。</p>
           ) : (
@@ -258,8 +297,15 @@ export function ClassroomView({ onNotify }: { onNotify: (msg: string) => void })
                     : 'bg-slate-50 text-slate-700 hover:bg-slate-100'
                 }`}
               >
-                <span>{c.name}</span>
-                <span className="text-slate-400">{c.students.length} 人</span>
+                <span className="flex min-w-0 items-center gap-1.5 truncate">
+                  <span className="truncate">{c.name}</span>
+                  {c.archived && (
+                    <span className="shrink-0 rounded bg-slate-200 px-1 py-0.5 text-[10px] font-normal text-slate-600">
+                      已归档
+                    </span>
+                  )}
+                </span>
+                <span className="shrink-0 text-slate-400">{c.students.length} 人</span>
               </button>
             ))
           )}
@@ -278,7 +324,65 @@ export function ClassroomView({ onNotify }: { onNotify: (msg: string) => void })
           <>
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold text-slate-900">{current.name} · 学生名单</h3>
+                <div className="flex flex-wrap items-center gap-2">
+                  {renaming ? (
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        value={renameDraft}
+                        onChange={(e) => setRenameDraft(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') void handleRenameClass();
+                        }}
+                        className="w-44 rounded-lg border border-teal-500 px-2.5 py-1 text-xs focus:outline-none"
+                        placeholder="新班级名称"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => void handleRenameClass()}
+                        className="rounded-lg bg-teal-700 px-2.5 py-1 text-xs font-medium text-white hover:bg-teal-800"
+                      >
+                        保存
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setRenaming(false)}
+                        className="rounded-lg border border-slate-300 px-2 py-1 text-xs text-slate-600 hover:bg-slate-50"
+                      >
+                        取消
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <h3 className="text-sm font-semibold text-slate-900">{current.name} · 学生名单</h3>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRenameDraft(current.name);
+                          setRenaming(true);
+                        }}
+                        title="重命名班级"
+                        className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2 py-1 text-[11px] text-slate-600 hover:bg-slate-50"
+                      >
+                        <Pencil className="h-3 w-3" /> 重命名
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleToggleArchive()}
+                        className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2 py-1 text-[11px] text-slate-600 hover:bg-slate-50"
+                      >
+                        {current.archived ? (
+                          <>
+                            <ArchiveRestore className="h-3 w-3" /> 恢复班级
+                          </>
+                        ) : (
+                          <>
+                            <Archive className="h-3 w-3" /> 归档
+                          </>
+                        )}
+                      </button>
+                    </>
+                  )}
+                </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
