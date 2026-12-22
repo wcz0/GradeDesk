@@ -123,6 +123,22 @@ CREATE TABLE IF NOT EXISTS subject_presets (
     version TEXT NOT NULL,
     rule TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS review_journal (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at TEXT NOT NULL,
+    project_id TEXT NOT NULL DEFAULT '',
+    paper_id TEXT NOT NULL DEFAULT '',
+    question_id TEXT NOT NULL DEFAULT '',
+    action TEXT NOT NULL,
+    ai_primary_verdict TEXT NOT NULL DEFAULT '',
+    ai_secondary_verdict TEXT NOT NULL DEFAULT '',
+    final_verdict TEXT NOT NULL DEFAULT '',
+    was_pending INTEGER NOT NULL DEFAULT 0,
+    offset_x_mm REAL NOT NULL DEFAULT 0,
+    offset_y_mm REAL NOT NULL DEFAULT 0,
+    note TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_review_journal_created ON review_journal(created_at DESC);
 `
 
 // dbHandle 懒加载并复用同一个 SQLite 连接池，避免每次操作重复打开数据库与建表。

@@ -254,10 +254,28 @@ func (a *App) OverridePaperVerdict(paperID, questionID, verdict string) (ReviewS
 	if err != nil {
 		return ReviewState{}, err
 	}
+	var recorded *store.ReviewJournalEvent
 	found := false
 	for i := range *target.results {
 		if (*target.results)[i].QuestionID == questionID {
-			(*target.results)[i].ApplyTeacherVerdict(v)
+			cur := &(*target.results)[i]
+			ev := store.ReviewJournalEvent{
+				ProjectID:        learningProjectID(ws),
+				PaperID:          paperID,
+				QuestionID:       questionID,
+				Action:           "override",
+				AIPrimaryVerdict: string(cur.Primary.Verdict),
+				FinalVerdict:     string(v),
+				WasPending:       isPendingVerdict(*cur),
+			}
+			if ev.AIPrimaryVerdict == "" && cur.Original != nil {
+				ev.AIPrimaryVerdict = string(cur.Original.Verdict)
+			}
+			if cur.DualReview != nil {
+				ev.AISecondaryVerdict = string(cur.DualReview.Secondary.Verdict)
+			}
+			cur.ApplyTeacherVerdict(v)
+			recorded = &ev
 			found = true
 			break
 		}
@@ -265,7 +283,11 @@ func (a *App) OverridePaperVerdict(paperID, questionID, verdict string) (ReviewS
 	if !found {
 		return ReviewState{}, errors.New("未找到对应题目的批改记录，请先完成批改。")
 	}
-	return a.commitReviewChange(&ws, target)
+	st, err := a.commitReviewChange(&ws, target)
+	if err == nil && recorded != nil {
+		_ = a.classrooms.RecordReviewEvent(*recorded)
+	}
+	return st, err
 }
 
 // UndoPaperVerdict 撤销单题当前生效的教师改判，恢复到改判前的 AI 判定。
@@ -290,7 +312,16 @@ func (a *App) UndoPaperVerdict(paperID, questionID string) (ReviewState, error) 
 	if !found {
 		return ReviewState{}, errors.New("未找到对应题目的批改记录。")
 	}
-	return a.commitReviewChange(&ws, target)
+	st, err := a.commitReviewChange(&ws, target)
+	if err == nil {
+		_ = a.classrooms.RecordReviewEvent(store.ReviewJournalEvent{
+			ProjectID:  learningProjectID(ws),
+			PaperID:    paperID,
+			QuestionID: questionID,
+			Action:     "undo",
+		})
+	}
+	return st, err
 }
 
 // RestorePaperVerdict 重新应用单题被撤销的教师改判。
@@ -315,7 +346,16 @@ func (a *App) RestorePaperVerdict(paperID, questionID string) (ReviewState, erro
 	if !found {
 		return ReviewState{}, errors.New("未找到对应题目的批改记录。")
 	}
-	return a.commitReviewChange(&ws, target)
+	st, err := a.commitReviewChange(&ws, target)
+	if err == nil {
+		_ = a.classrooms.RecordReviewEvent(store.ReviewJournalEvent{
+			ProjectID:  learningProjectID(ws),
+			PaperID:    paperID,
+			QuestionID: questionID,
+			Action:     "restore",
+		})
+	}
+	return st, err
 }
 
 func validateMarkOffset(v float64, axis string) (float64, error) {
@@ -347,7 +387,18 @@ func (a *App) SaveMarkOffset(xMM, yMM float64) (ReviewState, error) {
 	if err := a.saveWorkspace(ws); err != nil {
 		return ReviewState{}, err
 	}
+	_ = a.classrooms.RecordReviewEvent(store.ReviewJournalEvent{
+		ProjectID: learningProjectID(ws),
+		Action:    "offset",
+		OffsetXMM: x,
+		OffsetYMM: y,
+	})
 	return buildReviewState(ws), nil
+}
+
+// GetReviewJournalStats 返回本机 SQLite 复核统计指标与最近流水（不自动上传）。
+func (a *App) GetReviewJournalStats(limit int) (store.ReviewJournalStats, error) {
+	return a.classrooms.GetReviewJournalStats(limit)
 }
 
 // buildReviewOverlaySheets 按题目页码将学生卷批改结果拆分为逐页套印批注。
