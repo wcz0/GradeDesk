@@ -3,7 +3,6 @@ package vision
 import (
 	"errors"
 	"image"
-	"image/color"
 	"math"
 )
 
@@ -139,15 +138,24 @@ func WarpPerspective(src *image.RGBA, srcQuad [4]Point, dstW, dstH int) (*image.
 	sb := src.Bounds()
 	sw, sh := sb.Dx(), sb.Dy()
 	dst := image.NewRGBA(image.Rect(0, 0, dstW, dstH))
-	white := color.RGBA{R: 255, G: 255, B: 255, A: 255}
+	maxX, maxY := float64(sw-1), float64(sh-1)
 	for y := 0; y < dstH; y++ {
+		dRow := y * dst.Stride
 		for x := 0; x < dstW; x++ {
+			di := dRow + x*4
 			sx, sy, ok := inv.Apply(float64(x), float64(y))
-			if !ok || sx < 0 || sy < 0 || sx > float64(sw-1) || sy > float64(sh-1) {
-				dst.SetRGBA(x, y, white)
+			if !ok || sx < 0 || sy < 0 || sx > maxX || sy > maxY {
+				dst.Pix[di] = 255
+				dst.Pix[di+1] = 255
+				dst.Pix[di+2] = 255
+				dst.Pix[di+3] = 255
 				continue
 			}
-			dst.SetRGBA(x, y, sampleBilinearRGBA(src, sx, sy))
+			c := sampleBilinearRGBA(src, sx, sy)
+			dst.Pix[di] = c.R
+			dst.Pix[di+1] = c.G
+			dst.Pix[di+2] = c.B
+			dst.Pix[di+3] = c.A
 		}
 	}
 	return dst, nil

@@ -247,34 +247,55 @@ func Rotate90CW(src image.Image, steps int) *image.RGBA {
 	}
 	b := src.Bounds()
 	w, h := b.Dx(), b.Dy()
+	srcRGBA, _ := rgbaForProcessing(src)
 	var dst *image.RGBA
 	switch k {
 	case 1:
 		dst = image.NewRGBA(image.Rect(0, 0, h, w))
 		for y := 0; y < h; y++ {
+			sRow := y * srcRGBA.Stride
+			dx := h - 1 - y
 			for x := 0; x < w; x++ {
-				dst.Set(h-1-y, x, src.At(b.Min.X+x, b.Min.Y+y))
+				si := sRow + x*4
+				di := x*dst.Stride + dx*4
+				dst.Pix[di] = srcRGBA.Pix[si]
+				dst.Pix[di+1] = srcRGBA.Pix[si+1]
+				dst.Pix[di+2] = srcRGBA.Pix[si+2]
+				dst.Pix[di+3] = srcRGBA.Pix[si+3]
 			}
 		}
 	case 2:
 		dst = image.NewRGBA(image.Rect(0, 0, w, h))
 		for y := 0; y < h; y++ {
+			sRow := y * srcRGBA.Stride
+			dRow := (h - 1 - y) * dst.Stride
 			for x := 0; x < w; x++ {
-				dst.Set(w-1-x, h-1-y, src.At(b.Min.X+x, b.Min.Y+y))
+				si := sRow + x*4
+				di := dRow + (w-1-x)*4
+				dst.Pix[di] = srcRGBA.Pix[si]
+				dst.Pix[di+1] = srcRGBA.Pix[si+1]
+				dst.Pix[di+2] = srcRGBA.Pix[si+2]
+				dst.Pix[di+3] = srcRGBA.Pix[si+3]
 			}
 		}
 	case 3:
 		dst = image.NewRGBA(image.Rect(0, 0, h, w))
 		for y := 0; y < h; y++ {
+			sRow := y * srcRGBA.Stride
 			for x := 0; x < w; x++ {
-				dst.Set(y, w-1-x, src.At(b.Min.X+x, b.Min.Y+y))
+				si := sRow + x*4
+				di := (w-1-x)*dst.Stride + y*4
+				dst.Pix[di] = srcRGBA.Pix[si]
+				dst.Pix[di+1] = srcRGBA.Pix[si+1]
+				dst.Pix[di+2] = srcRGBA.Pix[si+2]
+				dst.Pix[di+3] = srcRGBA.Pix[si+3]
 			}
 		}
 	}
 	return dst
 }
 
-// ResizeBilinear 使用双线性插值缩放 RGBA 图像。
+// ResizeBilinear 使用双线性插值缩放 RGBA 图像（热路径直访 dst.Pix）。
 func ResizeBilinear(src *image.RGBA, dstW, dstH int) *image.RGBA {
 	if dstW < 1 {
 		dstW = 1
@@ -287,9 +308,15 @@ func ResizeBilinear(src *image.RGBA, dstW, dstH int) *image.RGBA {
 	dst := image.NewRGBA(image.Rect(0, 0, dstW, dstH))
 	for y := 0; y < dstH; y++ {
 		sy := (float64(y)+0.5)*float64(sh)/float64(dstH) - 0.5
+		dRow := y * dst.Stride
 		for x := 0; x < dstW; x++ {
 			sx := (float64(x)+0.5)*float64(sw)/float64(dstW) - 0.5
-			dst.SetRGBA(x, y, sampleBilinearRGBA(src, sx, sy))
+			c := sampleBilinearRGBA(src, sx, sy)
+			di := dRow + x*4
+			dst.Pix[di] = c.R
+			dst.Pix[di+1] = c.G
+			dst.Pix[di+2] = c.B
+			dst.Pix[di+3] = c.A
 		}
 	}
 	return dst
