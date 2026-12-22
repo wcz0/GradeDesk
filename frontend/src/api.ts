@@ -247,6 +247,12 @@ export const backend = {
   startMobileUpload: () => bridge().StartMobileUpload(),
   stopMobileUpload: () => bridge().StopMobileUpload(),
   getMobileUploadStatus: () => bridge().GetMobileUploadStatus(),
+  onMobileUpload: (cb: (status: MobileUploadStatus) => void) => {
+    const rt = window.runtime;
+    if (!rt) return () => {};
+    rt.EventsOnMultiple('mobile:upload', (payload) => cb(payload as MobileUploadStatus), -1);
+    return () => rt.EventsOff('mobile:upload');
+  },
   checkForUpdate: () => bridge().CheckForUpdate(),
   applyUpdate: () => bridge().ApplyUpdate(),
   consumePendingUpdateNotes: () => bridge().ConsumePendingUpdateNotes(),

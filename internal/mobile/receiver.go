@@ -43,9 +43,17 @@ type Receiver struct {
 	server   *http.Server
 	listener net.Listener
 
-	mu    sync.Mutex
-	files []string
-	total int64
+	mu      sync.Mutex
+	files   []string
+	total   int64
+	onFiles func([]string)
+}
+
+// SetOnFiles 注册每当收到新照片时的回调（参数为当前文件列表快照）。
+func (r *Receiver) SetOnFiles(fn func([]string)) {
+	r.mu.Lock()
+	r.onFiles = fn
+	r.mu.Unlock()
 }
 
 // Start 启动临时随机路由上传服务。host 传入局域网 IP 或 "127.0.0.1"。
@@ -204,7 +212,16 @@ func (r *Receiver) handleUpload(w http.ResponseWriter, req *http.Request) {
 	r.files = append(r.files, filename)
 	r.total += written
 	count := len(r.files)
+	cb := r.onFiles
+	var snapshot []string
+	if cb != nil {
+		snapshot = make([]string, len(r.files))
+		copy(snapshot, r.files)
+	}
 	r.mu.Unlock()
+	if cb != nil {
+		cb(snapshot)
+	}
 
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	_, _ = fmt.Fprintf(w, "%d", count)

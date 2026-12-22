@@ -4,6 +4,7 @@
 
 ## 0.1.0（未发布）
 
+- 局域网手机上传改用 Wails Events（`mobile:upload`）实时推送已接收照片状态，移除前端 3 秒定时轮询。
 - 新增卷头隐私遮挡模块（`vision.MaskHeaderPrivacy`）与套印批注样式微调参数（`pdf.MarkStyle` / `ApplyMarkStyle`，支持红勾/红圈缩放、线宽、未作答圈题号与题号 X/Y 偏移）。
 - 新增多份扫描件合成空白底图（`vision.BuildCleanCopy`）与独立于设备校准的本批原卷缩印匹配模块（`printcal.BatchReframe` / `EstimateBatchReframe`）。
 - 新增个人错题本与针对性回炉练习卷 PDF 导出（`ListStudentWrongRecords` / `ExportStudentErrorBookPDF` / `ExportStudentPracticePDF`），自动按薄弱知识点汇总学生错题并预留答题横线与可选参考答案页。

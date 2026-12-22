@@ -808,6 +808,9 @@ func (a *App) StartMobileUpload() (MobileUploadStatus, error) {
 		return MobileUploadStatus{}, err
 	}
 	qr, _ := mobile.QRCodeDataURL(r.URL(), 240)
+	r.SetOnFiles(func(files []string) {
+		a.emitEvent("mobile:upload", MobileUploadStatus{Running: true, URL: r.URL(), QRDataURL: qr, Files: files})
+	})
 	a.receiver = r
 	a.receiverQR = qr
 	return MobileUploadStatus{Running: true, URL: r.URL(), QRDataURL: qr, Files: r.Files()}, nil
