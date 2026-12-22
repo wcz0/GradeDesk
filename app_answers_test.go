@@ -93,6 +93,7 @@ func TestSaveQuestionsNormalizeAndPersist(t *testing.T) {
 func TestAIDraftQuestionsValidationAndSheetImage(t *testing.T) {
 	dir := t.TempDir()
 	app := newAppWithDir(dir)
+	app.state.SetSecretBackend(newMemSecretBackend())
 	t.Cleanup(func() { _ = app.classrooms.Close() })
 
 	// 未配置 API Key 时应直接拒绝，不发起网络请求。

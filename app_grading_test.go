@@ -422,6 +422,7 @@ func waitForGradingTask(t *testing.T, app *App, timeout time.Duration) GradingTa
 func prepareBatchApp(t *testing.T, baseURL string, parallel int) *App {
 	t.Helper()
 	app := newAppWithDir(t.TempDir())
+	app.state.SetSecretBackend(newMemSecretBackend())
 	t.Cleanup(func() { _ = app.classrooms.Close() })
 	cfg := store.DefaultModelConfig()
 	cfg.BaseURL = baseURL

@@ -4,6 +4,7 @@
 
 ## 0.1.0（未发布）
 
+- 模型 API Key 升级为系统级加密存储（Windows DPAPI / macOS Keychain / Linux Secret Service），`model-config.json` 不再保存明文密钥；macOS 与 Linux 复用 zlib 压缩、分片存储、写后回读校验、超时探测与残留分片追踪清理，旧版明文配置会在读取时自动静默迁移。
 - 班级与花名册支持批量粘贴姓名、去重并显示重复数量，并可用纯 Go excelize 直接导入 Excel/CSV 名单：自动合并多个姓名列并显示去重人数、修复并排名单中姓名右侧学号漏读与错配、保留无学号学生，导入前可预览姓名列与学号归属冲突并二次确认。
 - 第 3 步整班批改支持向已批改批次追加补交学生卷：保留原有学生批改结果与打印记录，仅对补交卷执行模板页数与空白识别、卷头配对与并发批改（`AppendLatePapers` / `AutoPairLatePaperHeaders` / `StartLateBatchGrading`）。
 - 新增「第 4 步 · 原卷核对」视图（`Step4ReviewView`）：在学生原卷图像上实时叠加红勾/红圈与题号标注，支持缩放与正背面切换、快速切卷、疑点快刷队列（1/2/3/4）、双审两次判定对比、单题撤销/恢复改判及整批 X/Y 偏移微调，预览落点与套印 PDF 同源（`GetReviewState` / `OverridePaperVerdict` / `UndoPaperVerdict` / `RestorePaperVerdict` / `SaveMarkOffset` / `ExportReviewOverlayPDF`）。

@@ -12,7 +12,9 @@ import (
 	"github.com/wcz0/gradedesk/internal/grading"
 )
 
-// ModelConfig 保存老师配置的模型连接信息（仅存储于本机用户目录 0600 权限文件，不上传仓库）。
+// ModelConfig 保存老师配置的模型连接信息。
+// 非敏感连接参数写入 model-config.json（权限 0600），API Key 字段通过系统级加密存储
+// （Windows DPAPI / macOS Keychain / Linux Secret Service）保护，不以明文落盘。
 type ModelConfig struct {
 	Provider      string `json:"provider"`
 	BaseURL       string `json:"base_url"`
@@ -105,27 +107,53 @@ func DefaultWorkspace() WorkspaceState {
 type LocalStateStore struct {
 	modelPath     string
 	workspacePath string
+	secrets       SecretBackend
 	mu            sync.RWMutex
 }
 
-// NewLocalStateStore 创建本机状态存储。
+// NewLocalStateStore 创建本机状态存储（默认使用当前平台系统级密钥存储）。
 func NewLocalStateStore(dataDir string) *LocalStateStore {
 	return &LocalStateStore{
 		modelPath:     filepath.Join(dataDir, "model-config.json"),
 		workspacePath: filepath.Join(dataDir, "workspace-current.json"),
+		secrets:       platformSecretBackend(),
 	}
 }
 
-// LoadModelConfig 读取模型配置（文件不存在时返回默认值）。
-func (s *LocalStateStore) LoadModelConfig() ModelConfig {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	cfg := DefaultModelConfig()
-	raw, err := os.ReadFile(s.modelPath)
-	if err != nil {
-		return cfg
+// SetSecretBackend 替换 API Key 加密存储后端（供单元测试隔离真实系统钥匙串）。
+func (s *LocalStateStore) SetSecretBackend(backend SecretBackend) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if backend == nil {
+		s.secrets = platformSecretBackend()
+		return
 	}
-	_ = json.Unmarshal(raw, &cfg)
+	s.secrets = backend
+}
+
+func (s *LocalStateStore) secretBackendLocked() SecretBackend {
+	if s.secrets == nil {
+		s.secrets = platformSecretBackend()
+	}
+	return s.secrets
+}
+
+// storedModelConfig 为写入 model-config.json 的磁盘结构，绝不包含明文 API Key。
+type storedModelConfig struct {
+	Provider      string `json:"provider"`
+	BaseURL       string `json:"base_url"`
+	Model         string `json:"model"`
+	AllowEmptyKey bool   `json:"allow_empty_key"`
+	DualEnabled   bool   `json:"dual_enabled"`
+	ReviewBaseURL string `json:"review_base_url,omitempty"`
+	ReviewModel   string `json:"review_model,omitempty"`
+	MaxCalls      int    `json:"max_calls"`
+	TokenStop     int    `json:"token_stop"`
+	ParallelLimit int    `json:"parallel_limit"`
+	SecretMeta
+}
+
+func normalizeModelConfig(cfg ModelConfig) ModelConfig {
 	if cfg.MaxCalls <= 0 {
 		cfg.MaxCalls = 60
 	}
@@ -138,15 +166,133 @@ func (s *LocalStateStore) LoadModelConfig() ModelConfig {
 	return cfg
 }
 
-// SaveModelConfig 原子保存模型配置（文件权限 0600）。
-func (s *LocalStateStore) SaveModelConfig(cfg ModelConfig) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	data, err := json.MarshalIndent(cfg, "", "  ")
+func (s *LocalStateStore) readStoredModelConfigLocked() (storedModelConfig, modelSecrets, bool) {
+	def := DefaultModelConfig()
+	stored := storedModelConfig{
+		Provider:      def.Provider,
+		BaseURL:       def.BaseURL,
+		Model:         def.Model,
+		AllowEmptyKey: def.AllowEmptyKey,
+		DualEnabled:   def.DualEnabled,
+		ReviewBaseURL: def.ReviewBaseURL,
+		ReviewModel:   def.ReviewModel,
+		MaxCalls:      def.MaxCalls,
+		TokenStop:     def.TokenStop,
+		ParallelLimit: def.ParallelLimit,
+	}
+	raw, err := os.ReadFile(s.modelPath)
+	if err != nil {
+		return stored, modelSecrets{}, false
+	}
+	_ = json.Unmarshal(raw, &stored)
+	var legacy modelSecrets
+	_ = json.Unmarshal(raw, &legacy)
+	return stored, legacy, true
+}
+
+func (s *LocalStateStore) writeStoredModelConfigLocked(cfg ModelConfig, meta SecretMeta) error {
+	stored := storedModelConfig{
+		Provider:      cfg.Provider,
+		BaseURL:       cfg.BaseURL,
+		Model:         cfg.Model,
+		AllowEmptyKey: cfg.AllowEmptyKey,
+		DualEnabled:   cfg.DualEnabled,
+		ReviewBaseURL: cfg.ReviewBaseURL,
+		ReviewModel:   cfg.ReviewModel,
+		MaxCalls:      cfg.MaxCalls,
+		TokenStop:     cfg.TokenStop,
+		ParallelLimit: cfg.ParallelLimit,
+		SecretMeta:    meta,
+	}
+	data, err := json.MarshalIndent(stored, "", "  ")
 	if err != nil {
 		return err
 	}
 	return atomicWriteWithMode(s.modelPath, data, 0o600)
+}
+
+// LoadModelConfig 读取模型配置（文件不存在或解密失败时保留非敏感字段并返回默认值）。
+func (s *LocalStateStore) LoadModelConfig() ModelConfig {
+	cfg, _ := s.LoadModelConfigErr()
+	return cfg
+}
+
+// LoadModelConfigErr 读取模型配置并在加密凭据无法解锁时返回错误。
+// 对旧版本明文保存的 model-config.json，会在成功读取后尝试静默迁移到系统级加密存储。
+func (s *LocalStateStore) LoadModelConfigErr() (ModelConfig, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	stored, legacy, exists := s.readStoredModelConfigLocked()
+	cfg := ModelConfig{
+		Provider:      stored.Provider,
+		BaseURL:       stored.BaseURL,
+		Model:         stored.Model,
+		AllowEmptyKey: stored.AllowEmptyKey,
+		DualEnabled:   stored.DualEnabled,
+		ReviewBaseURL: stored.ReviewBaseURL,
+		ReviewModel:   stored.ReviewModel,
+		MaxCalls:      stored.MaxCalls,
+		TokenStop:     stored.TokenStop,
+		ParallelLimit: stored.ParallelLimit,
+	}
+	cfg = normalizeModelConfig(cfg)
+	if !exists {
+		return cfg, nil
+	}
+	if stored.SecretMeta.hasEncryptedEnvelope() {
+		plain, err := s.secretBackendLocked().Load(secretAccountID(s.modelPath), stored.SecretMeta)
+		if err != nil {
+			return cfg, err
+		}
+		defer zeroBytes(plain)
+		sec, err := decodeModelSecrets(plain)
+		if err != nil {
+			return cfg, err
+		}
+		cfg.APIKeys = sec.APIKeys
+		cfg.ReviewAPIKeys = sec.ReviewAPIKeys
+		return cfg, nil
+	}
+	if !legacy.isEmpty() {
+		cfg.APIKeys = legacy.APIKeys
+		cfg.ReviewAPIKeys = legacy.ReviewAPIKeys
+		// 尽最大努力将历史明文升级为系统级加密存储；若当前系统钥匙串暂不可用，不阻塞读取。
+		_ = s.saveModelConfigLocked(cfg, stored.SecretMeta)
+	}
+	return cfg, nil
+}
+
+// SaveModelConfig 原子保存模型配置（API Key 写入系统级加密存储，绝不以明文落盘）。
+func (s *LocalStateStore) SaveModelConfig(cfg ModelConfig) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	stored, _, _ := s.readStoredModelConfigLocked()
+	return s.saveModelConfigLocked(normalizeModelConfig(cfg), stored.SecretMeta)
+}
+
+func (s *LocalStateStore) saveModelConfigLocked(cfg ModelConfig, meta SecretMeta) error {
+	account := secretAccountID(s.modelPath)
+	persistMeta := func(next SecretMeta) error {
+		return s.writeStoredModelConfigLocked(cfg, next)
+	}
+	sec := modelSecrets{
+		APIKeys:       cfg.APIKeys,
+		ReviewAPIKeys: cfg.ReviewAPIKeys,
+	}
+	if sec.isEmpty() {
+		if meta.hasEncryptedEnvelope() || meta.hasPendingCleanup() {
+			if _, err := s.secretBackendLocked().Clear(account, &meta, persistMeta); err != nil {
+				return err
+			}
+		}
+		return s.writeStoredModelConfigLocked(cfg, meta)
+	}
+	plain, err := encodeModelSecrets(sec)
+	if err != nil {
+		return err
+	}
+	defer zeroBytes(plain)
+	return s.secretBackendLocked().Save(account, plain, &meta, persistMeta)
 }
 
 // LoadWorkspace 读取当前工作区状态。

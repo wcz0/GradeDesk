@@ -357,7 +357,7 @@ func (a *App) GetModelConfig() store.ModelConfig {
 	return a.state.LoadModelConfig()
 }
 
-// SaveModelConfig 校验并保存模型配置到本机用户目录（权限 0600）。
+// SaveModelConfig 校验并保存模型配置（API Key 写入系统级加密存储，非敏感字段 0600 落盘）。
 func (a *App) SaveModelConfig(cfg store.ModelConfig) (store.ModelConfig, error) {
 	if _, err := llm.ValidateEndpointURL(cfg.BaseURL, "主批改模型"); err != nil {
 		return store.ModelConfig{}, err
