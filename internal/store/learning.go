@@ -229,3 +229,50 @@ func (r *ClassRegister) ListAssignmentRecords(projectID, classID string) ([]Lear
 	}
 	return out, nil
 }
+
+// ListStudentWrongRecords 查询指定班级某名学生的全部历史错题/半对/未作答记录（供个人错题本与回炉练习卷导出）。
+func (r *ClassRegister) ListStudentWrongRecords(classID, studentID string) ([]LearningRecord, error) {
+	classID = strings.TrimSpace(classID)
+	studentID = strings.TrimSpace(studentID)
+	if classID == "" || studentID == "" {
+		return nil, errors.New("缺少班级 ID 或学生 ID。")
+	}
+	db, err := r.dbHandle()
+	if err != nil {
+		return nil, err
+	}
+	rows, err := db.Query(`
+		SELECT r.assignment_id, a.name, a.class_id, r.student_id, r.student_name, r.batch_id,
+		       r.question_id, r.ordinal, r.question_type, r.prompt, r.expected, r.transcription,
+		       r.is_blank, r.verdict, r.error_tag, r.reviewed, r.manual_tag, a.date
+		FROM student_records r
+		JOIN assignments a ON a.assignment_id = r.assignment_id
+		WHERE a.class_id = ? AND r.student_id = ? AND r.verdict IN ('incorrect', 'partial', 'blank')
+		ORDER BY a.date DESC, r.ordinal ASC`,
+		classID, studentID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []LearningRecord{}
+	for rows.Next() {
+		var rec LearningRecord
+		var isBlank, reviewed, manualTag int
+		if err := rows.Scan(
+			&rec.AssignmentID, &rec.AssignmentName, &rec.ClassID, &rec.StudentID, &rec.StudentName, &rec.BatchID,
+			&rec.QuestionID, &rec.Ordinal, &rec.QuestionType, &rec.Prompt, &rec.Expected, &rec.Transcription,
+			&isBlank, &rec.Verdict, &rec.ErrorTag, &reviewed, &manualTag, &rec.Date,
+		); err != nil {
+			return nil, err
+		}
+		rec.IsBlank = isBlank != 0
+		rec.Reviewed = reviewed != 0
+		rec.ManualTag = manualTag != 0
+		out = append(out, rec)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, nil
+}

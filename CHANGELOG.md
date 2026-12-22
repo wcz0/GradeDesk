@@ -4,6 +4,7 @@
 
 ## 0.1.0（未发布）
 
+- 新增个人错题本与针对性回炉练习卷 PDF 导出（`ListStudentWrongRecords` / `ExportStudentErrorBookPDF` / `ExportStudentPracticePDF`），自动按薄弱知识点汇总学生错题并预留答题横线与可选参考答案页。
 - 新增本机 SQLite 复核统计库 `review_journal`（`RecordReviewEvent` / `GetReviewJournalStats`）：记录疑点复核、AI 初/复判、教师最终改判、撤销/恢复与坐标偏移修改，仅存本机不自动上传。
 - 模型中心支持四工序独立槽位路由（`analyze` / `primary` / `review` / `judge`，密钥同样走系统级加密存储）、分槽位视觉实测与一键从兼容服务商 `/models` 拉取实时可用模型列表（`ListAvailableModels` / `TestStageVision`）。
 - `internal/vision` 新增纯 Go 局部印刷定位点校验与二次加密复查（对齐上游 `6834f2c`）：整页校验通过且内点数充足时自动以 `52×22` 加密网格重新拟合进纸形变并独立留出复查，仍缺少定位参照或尺寸异常时继续拦截并列出缺失题 ID。
