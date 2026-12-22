@@ -129,9 +129,15 @@ export interface ModelConfig {
   api_keys: string;
   allow_empty_key: boolean;
   dual_enabled: boolean;
+  analyze_base_url?: string;
+  analyze_model?: string;
+  analyze_api_keys?: string;
   review_base_url?: string;
   review_model?: string;
   review_api_keys?: string;
+  judge_base_url?: string;
+  judge_model?: string;
+  judge_api_keys?: string;
   max_calls: number;
   token_stop: number;
   parallel_limit: number;

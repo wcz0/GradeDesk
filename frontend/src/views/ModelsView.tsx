@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Eye, PlugZap, Save, Sparkles } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Eye, ListFilter, PlugZap, Save, Sparkles } from 'lucide-react';
 import { backend } from '../api';
 import type { DeprecatedModelCheck, ModelConfig, ProviderSpec, VisionProbeResult } from '../types';
 
@@ -20,6 +20,10 @@ export function ModelsView({ onNotify }: { onNotify?: (msg: string) => void }) {
   const [visionResult, setVisionResult] = useState<VisionProbeResult | null>(null);
   const [testErr, setTestErr] = useState<string | null>(null);
   const [testing, setTesting] = useState(false);
+  const [remoteModels, setRemoteModels] = useState<string[]>([]);
+  const [fetchingModels, setFetchingModels] = useState(false);
+  const [stageTesting, setStageTesting] = useState<string | null>(null);
+  const [stageMsg, setStageMsg] = useState<Record<string, { ok: boolean; text: string }>>({});
 
   useEffect(() => {
     void backend.listLLMProviders().then(setProviders).catch(() => {});
@@ -49,6 +53,31 @@ export function ModelsView({ onNotify }: { onNotify?: (msg: string) => void }) {
       setTestErr(String(e));
     } finally {
       setTesting(false);
+    }
+  }
+
+  async function fetchRemoteModels() {
+    setFetchingModels(true);
+    try {
+      const list = await backend.listAvailableModels(cfg.base_url, cfg.api_keys, cfg.allow_empty_key);
+      setRemoteModels(list);
+      onNotify?.(list.length > 0 ? `已拉取 ${list.length} 个可用模型` : '服务商未返回可用模型');
+    } catch (e) {
+      onNotify?.(`拉取模型列表失败：${String(e)}`);
+    } finally {
+      setFetchingModels(false);
+    }
+  }
+
+  async function testStage(stage: 'analyze' | 'review' | 'judge') {
+    setStageTesting(stage);
+    try {
+      const res = await backend.testStageVision(stage, cfg);
+      setStageMsg((prev) => ({ ...prev, [stage]: { ok: res.vision_supported, text: res.message } }));
+    } catch (e) {
+      setStageMsg((prev) => ({ ...prev, [stage]: { ok: false, text: String(e) } }));
+    } finally {
+      setStageTesting(null);
     }
   }
 
@@ -91,11 +120,30 @@ export function ModelsView({ onNotify }: { onNotify?: (msg: string) => void }) {
           </label>
           <label className="block text-xs text-slate-600">
             模型 ID（请填写支持视觉的多模态模型）
-            <input
-              value={cfg.model}
-              onChange={(e) => setCfg((c) => ({ ...c, model: e.target.value }))}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:border-teal-600 focus:outline-none"
-            />
+            <div className="mt-1 flex gap-1.5">
+              <input
+                list="remote-model-options"
+                value={cfg.model}
+                onChange={(e) => setCfg((c) => ({ ...c, model: e.target.value }))}
+                className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-xs focus:border-teal-600 focus:outline-none"
+              />
+              <button
+                type="button"
+                disabled={fetchingModels}
+                onClick={() => void fetchRemoteModels()}
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-[11px] font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+                title="从当前兼容服务商 /models 拉取可用模型列表"
+              >
+                <ListFilter className="h-3.5 w-3.5" /> {fetchingModels ? '拉取中…' : '拉取列表'}
+              </button>
+            </div>
+            {remoteModels.length > 0 && (
+              <datalist id="remote-model-options">
+                {remoteModels.map((id) => (
+                  <option key={id} value={id} />
+                ))}
+              </datalist>
+            )}
           </label>
           <label className="block text-xs text-slate-600 sm:col-span-2">
             API Key（支持多个 Key，用逗号或换行分隔自动轮询）
@@ -150,6 +198,7 @@ export function ModelsView({ onNotify }: { onNotify?: (msg: string) => void }) {
             <label className="block text-xs text-slate-600">
               复核模型 ID（留空则复用主模型，建议选视觉模型）
               <input
+                list="remote-model-options"
                 value={cfg.review_model ?? ''}
                 onChange={(e) => setCfg((c) => ({ ...c, review_model: e.target.value }))}
                 placeholder="例如：qwen3.8-flash"
@@ -168,6 +217,60 @@ export function ModelsView({ onNotify }: { onNotify?: (msg: string) => void }) {
             </label>
           </div>
         )}
+
+        <div className="mt-4 space-y-2.5 rounded-xl border border-slate-200 bg-slate-50/60 p-4">
+          <div className="text-xs font-semibold text-slate-800">四工序独立槽位路由（留空默认复用主模型）</div>
+          {(
+            [
+              ['analyze', '拆题分析（analyze）', 'analyze_base_url', 'analyze_model', 'analyze_api_keys'],
+              ['review', '疑点复核（review）', 'review_base_url', 'review_model', 'review_api_keys'],
+              ['judge', '终审仲裁（judge）', 'judge_base_url', 'judge_model', 'judge_api_keys'],
+            ] as const
+          ).map(([stage, label, urlKey, modelKey, keyKey]) => (
+            <div key={stage} className="rounded-lg border border-slate-200 bg-white p-3">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-medium text-slate-700">{label}</span>
+                <button
+                  type="button"
+                  disabled={stageTesting === stage}
+                  onClick={() => void testStage(stage)}
+                  className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                >
+                  {stageTesting === stage ? '实测中…' : '测此槽位视觉'}
+                </button>
+              </div>
+              <div className="grid gap-2 sm:grid-cols-3">
+                <input
+                  value={cfg[urlKey] ?? ''}
+                  onChange={(e) => setCfg((c) => ({ ...c, [urlKey]: e.target.value }))}
+                  placeholder="接口地址（留空复用主地址）"
+                  className="rounded-md border border-slate-300 px-2.5 py-1.5 text-xs focus:border-teal-600 focus:outline-none"
+                />
+                <input
+                  list="remote-model-options"
+                  value={cfg[modelKey] ?? ''}
+                  onChange={(e) => setCfg((c) => ({ ...c, [modelKey]: e.target.value }))}
+                  placeholder="模型 ID（留空复用主模型）"
+                  className="rounded-md border border-slate-300 px-2.5 py-1.5 text-xs focus:border-teal-600 focus:outline-none"
+                />
+                <input
+                  type="password"
+                  value={cfg[keyKey] ?? ''}
+                  onChange={(e) => setCfg((c) => ({ ...c, [keyKey]: e.target.value }))}
+                  placeholder="API Key（留空复用主 Key）"
+                  className="rounded-md border border-slate-300 px-2.5 py-1.5 text-xs focus:border-teal-600 focus:outline-none"
+                />
+              </div>
+              {stageMsg[stage] && (
+                <div
+                  className={`mt-1.5 text-[11px] ${stageMsg[stage].ok ? 'text-emerald-700' : 'text-rose-600'}`}
+                >
+                  {stageMsg[stage].text}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
 
         <div className="mt-4 flex flex-wrap items-center gap-2.5">
           <button

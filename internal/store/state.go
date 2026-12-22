@@ -16,18 +16,63 @@ import (
 // 非敏感连接参数写入 model-config.json（权限 0600），API Key 字段通过系统级加密存储
 // （Windows DPAPI / macOS Keychain / Linux Secret Service）保护，不以明文落盘。
 type ModelConfig struct {
-	Provider      string `json:"provider"`
-	BaseURL       string `json:"base_url"`
-	Model         string `json:"model"`
-	APIKeys       string `json:"api_keys"`
-	AllowEmptyKey bool   `json:"allow_empty_key"`
-	DualEnabled   bool   `json:"dual_enabled"`
-	ReviewBaseURL string `json:"review_base_url,omitempty"`
-	ReviewModel   string `json:"review_model,omitempty"`
-	ReviewAPIKeys string `json:"review_api_keys,omitempty"`
-	MaxCalls      int    `json:"max_calls"`
-	TokenStop     int    `json:"token_stop"`
-	ParallelLimit int    `json:"parallel_limit"`
+	Provider       string `json:"provider"`
+	BaseURL        string `json:"base_url"`
+	Model          string `json:"model"`
+	APIKeys        string `json:"api_keys"`
+	AllowEmptyKey  bool   `json:"allow_empty_key"`
+	DualEnabled    bool   `json:"dual_enabled"`
+	AnalyzeBaseURL string `json:"analyze_base_url,omitempty"`
+	AnalyzeModel   string `json:"analyze_model,omitempty"`
+	AnalyzeAPIKeys string `json:"analyze_api_keys,omitempty"`
+	ReviewBaseURL  string `json:"review_base_url,omitempty"`
+	ReviewModel    string `json:"review_model,omitempty"`
+	ReviewAPIKeys  string `json:"review_api_keys,omitempty"`
+	JudgeBaseURL   string `json:"judge_base_url,omitempty"`
+	JudgeModel     string `json:"judge_model,omitempty"`
+	JudgeAPIKeys   string `json:"judge_api_keys,omitempty"`
+	MaxCalls       int    `json:"max_calls"`
+	TokenStop      int    `json:"token_stop"`
+	ParallelLimit  int    `json:"parallel_limit"`
+}
+
+// ResolveSlot 按工序槽位（analyze / primary / review / judge）解析实际连接参数；
+// 任意字段留空时自动回退到主批改模型配置。
+func (c ModelConfig) ResolveSlot(stage string) (baseURL, model, apiKeys string) {
+	baseURL, model, apiKeys = c.BaseURL, c.Model, c.APIKeys
+	switch stage {
+	case "analyze":
+		if c.AnalyzeBaseURL != "" {
+			baseURL = c.AnalyzeBaseURL
+		}
+		if c.AnalyzeModel != "" {
+			model = c.AnalyzeModel
+		}
+		if c.AnalyzeAPIKeys != "" {
+			apiKeys = c.AnalyzeAPIKeys
+		}
+	case "review":
+		if c.ReviewBaseURL != "" {
+			baseURL = c.ReviewBaseURL
+		}
+		if c.ReviewModel != "" {
+			model = c.ReviewModel
+		}
+		if c.ReviewAPIKeys != "" {
+			apiKeys = c.ReviewAPIKeys
+		}
+	case "judge":
+		if c.JudgeBaseURL != "" {
+			baseURL = c.JudgeBaseURL
+		}
+		if c.JudgeModel != "" {
+			model = c.JudgeModel
+		}
+		if c.JudgeAPIKeys != "" {
+			apiKeys = c.JudgeAPIKeys
+		}
+	}
+	return baseURL, model, apiKeys
 }
 
 // DefaultModelConfig 返回合理的默认配置（阿里百炼 OpenAI 兼容端点，需用户填写自己的 API Key）。
@@ -142,16 +187,20 @@ func (s *LocalStateStore) secretBackendLocked() SecretBackend {
 
 // storedModelConfig 为写入 model-config.json 的磁盘结构，绝不包含明文 API Key。
 type storedModelConfig struct {
-	Provider      string `json:"provider"`
-	BaseURL       string `json:"base_url"`
-	Model         string `json:"model"`
-	AllowEmptyKey bool   `json:"allow_empty_key"`
-	DualEnabled   bool   `json:"dual_enabled"`
-	ReviewBaseURL string `json:"review_base_url,omitempty"`
-	ReviewModel   string `json:"review_model,omitempty"`
-	MaxCalls      int    `json:"max_calls"`
-	TokenStop     int    `json:"token_stop"`
-	ParallelLimit int    `json:"parallel_limit"`
+	Provider       string `json:"provider"`
+	BaseURL        string `json:"base_url"`
+	Model          string `json:"model"`
+	AllowEmptyKey  bool   `json:"allow_empty_key"`
+	DualEnabled    bool   `json:"dual_enabled"`
+	AnalyzeBaseURL string `json:"analyze_base_url,omitempty"`
+	AnalyzeModel   string `json:"analyze_model,omitempty"`
+	ReviewBaseURL  string `json:"review_base_url,omitempty"`
+	ReviewModel    string `json:"review_model,omitempty"`
+	JudgeBaseURL   string `json:"judge_base_url,omitempty"`
+	JudgeModel     string `json:"judge_model,omitempty"`
+	MaxCalls       int    `json:"max_calls"`
+	TokenStop      int    `json:"token_stop"`
+	ParallelLimit  int    `json:"parallel_limit"`
 	SecretMeta
 }
 
@@ -171,16 +220,20 @@ func normalizeModelConfig(cfg ModelConfig) ModelConfig {
 func (s *LocalStateStore) readStoredModelConfigLocked() (storedModelConfig, modelSecrets, bool) {
 	def := DefaultModelConfig()
 	stored := storedModelConfig{
-		Provider:      def.Provider,
-		BaseURL:       def.BaseURL,
-		Model:         def.Model,
-		AllowEmptyKey: def.AllowEmptyKey,
-		DualEnabled:   def.DualEnabled,
-		ReviewBaseURL: def.ReviewBaseURL,
-		ReviewModel:   def.ReviewModel,
-		MaxCalls:      def.MaxCalls,
-		TokenStop:     def.TokenStop,
-		ParallelLimit: def.ParallelLimit,
+		Provider:       def.Provider,
+		BaseURL:        def.BaseURL,
+		Model:          def.Model,
+		AllowEmptyKey:  def.AllowEmptyKey,
+		DualEnabled:    def.DualEnabled,
+		AnalyzeBaseURL: def.AnalyzeBaseURL,
+		AnalyzeModel:   def.AnalyzeModel,
+		ReviewBaseURL:  def.ReviewBaseURL,
+		ReviewModel:    def.ReviewModel,
+		JudgeBaseURL:   def.JudgeBaseURL,
+		JudgeModel:     def.JudgeModel,
+		MaxCalls:       def.MaxCalls,
+		TokenStop:      def.TokenStop,
+		ParallelLimit:  def.ParallelLimit,
 	}
 	raw, err := os.ReadFile(s.modelPath)
 	if err != nil {
@@ -194,17 +247,21 @@ func (s *LocalStateStore) readStoredModelConfigLocked() (storedModelConfig, mode
 
 func (s *LocalStateStore) writeStoredModelConfigLocked(cfg ModelConfig, meta SecretMeta) error {
 	stored := storedModelConfig{
-		Provider:      cfg.Provider,
-		BaseURL:       cfg.BaseURL,
-		Model:         cfg.Model,
-		AllowEmptyKey: cfg.AllowEmptyKey,
-		DualEnabled:   cfg.DualEnabled,
-		ReviewBaseURL: cfg.ReviewBaseURL,
-		ReviewModel:   cfg.ReviewModel,
-		MaxCalls:      cfg.MaxCalls,
-		TokenStop:     cfg.TokenStop,
-		ParallelLimit: cfg.ParallelLimit,
-		SecretMeta:    meta,
+		Provider:       cfg.Provider,
+		BaseURL:        cfg.BaseURL,
+		Model:          cfg.Model,
+		AllowEmptyKey:  cfg.AllowEmptyKey,
+		DualEnabled:    cfg.DualEnabled,
+		AnalyzeBaseURL: cfg.AnalyzeBaseURL,
+		AnalyzeModel:   cfg.AnalyzeModel,
+		ReviewBaseURL:  cfg.ReviewBaseURL,
+		ReviewModel:    cfg.ReviewModel,
+		JudgeBaseURL:   cfg.JudgeBaseURL,
+		JudgeModel:     cfg.JudgeModel,
+		MaxCalls:       cfg.MaxCalls,
+		TokenStop:      cfg.TokenStop,
+		ParallelLimit:  cfg.ParallelLimit,
+		SecretMeta:     meta,
 	}
 	data, err := json.MarshalIndent(stored, "", "  ")
 	if err != nil {
@@ -226,16 +283,20 @@ func (s *LocalStateStore) LoadModelConfigErr() (ModelConfig, error) {
 	defer s.mu.Unlock()
 	stored, legacy, exists := s.readStoredModelConfigLocked()
 	cfg := ModelConfig{
-		Provider:      stored.Provider,
-		BaseURL:       stored.BaseURL,
-		Model:         stored.Model,
-		AllowEmptyKey: stored.AllowEmptyKey,
-		DualEnabled:   stored.DualEnabled,
-		ReviewBaseURL: stored.ReviewBaseURL,
-		ReviewModel:   stored.ReviewModel,
-		MaxCalls:      stored.MaxCalls,
-		TokenStop:     stored.TokenStop,
-		ParallelLimit: stored.ParallelLimit,
+		Provider:       stored.Provider,
+		BaseURL:        stored.BaseURL,
+		Model:          stored.Model,
+		AllowEmptyKey:  stored.AllowEmptyKey,
+		DualEnabled:    stored.DualEnabled,
+		AnalyzeBaseURL: stored.AnalyzeBaseURL,
+		AnalyzeModel:   stored.AnalyzeModel,
+		ReviewBaseURL:  stored.ReviewBaseURL,
+		ReviewModel:    stored.ReviewModel,
+		JudgeBaseURL:   stored.JudgeBaseURL,
+		JudgeModel:     stored.JudgeModel,
+		MaxCalls:       stored.MaxCalls,
+		TokenStop:      stored.TokenStop,
+		ParallelLimit:  stored.ParallelLimit,
 	}
 	cfg = normalizeModelConfig(cfg)
 	if !exists {
@@ -252,12 +313,16 @@ func (s *LocalStateStore) LoadModelConfigErr() (ModelConfig, error) {
 			return cfg, err
 		}
 		cfg.APIKeys = sec.APIKeys
+		cfg.AnalyzeAPIKeys = sec.AnalyzeAPIKeys
 		cfg.ReviewAPIKeys = sec.ReviewAPIKeys
+		cfg.JudgeAPIKeys = sec.JudgeAPIKeys
 		return cfg, nil
 	}
 	if !legacy.isEmpty() {
 		cfg.APIKeys = legacy.APIKeys
+		cfg.AnalyzeAPIKeys = legacy.AnalyzeAPIKeys
 		cfg.ReviewAPIKeys = legacy.ReviewAPIKeys
+		cfg.JudgeAPIKeys = legacy.JudgeAPIKeys
 		// 尽最大努力将历史明文升级为系统级加密存储；若当前系统钥匙串暂不可用，不阻塞读取。
 		_ = s.saveModelConfigLocked(cfg, stored.SecretMeta)
 	}
@@ -278,8 +343,10 @@ func (s *LocalStateStore) saveModelConfigLocked(cfg ModelConfig, meta SecretMeta
 		return s.writeStoredModelConfigLocked(cfg, next)
 	}
 	sec := modelSecrets{
-		APIKeys:       cfg.APIKeys,
-		ReviewAPIKeys: cfg.ReviewAPIKeys,
+		APIKeys:        cfg.APIKeys,
+		AnalyzeAPIKeys: cfg.AnalyzeAPIKeys,
+		ReviewAPIKeys:  cfg.ReviewAPIKeys,
+		JudgeAPIKeys:   cfg.JudgeAPIKeys,
 	}
 	if sec.isEmpty() {
 		if meta.hasEncryptedEnvelope() || meta.hasPendingCleanup() {

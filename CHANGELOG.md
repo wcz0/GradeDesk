@@ -4,6 +4,7 @@
 
 ## 0.1.0（未发布）
 
+- 模型中心支持四工序独立槽位路由（`analyze` / `primary` / `review` / `judge`，密钥同样走系统级加密存储）、分槽位视觉实测与一键从兼容服务商 `/models` 拉取实时可用模型列表（`ListAvailableModels` / `TestStageVision`）。
 - `internal/vision` 新增纯 Go 局部印刷定位点校验与二次加密复查（对齐上游 `6834f2c`）：整页校验通过且内点数充足时自动以 `52×22` 加密网格重新拟合进纸形变并独立留出复查，仍缺少定位参照或尺寸异常时继续拦截并列出缺失题 ID。
 - PDF 生成器默认启用 `FlateDecode` 内容流压缩，并新增纯 Go TrueType/TTC 中文字体按需子集化嵌入（`Type0`/`CIDFontType2`/`Identity-H`/`ToUnicode`/`FontFile2`，自动递归复合字形并压缩字体流），无系统 TrueType 字体时自动回退标准 `STSong-Light` 引用。
 - 补齐现有页面遗漏交互：`ModelsView` 双审复核模型地址/ID/Key 输入框，`ClassroomView` 班级重命名、归档/恢复与已归档筛选，`GradingView` 原生选文件对话框与套印 PDF 打开文件/打开目录，`UploadView` 已收照片一键送入批改队列，`CalibrationView` 校准 PDF 一键打开与定位目录。

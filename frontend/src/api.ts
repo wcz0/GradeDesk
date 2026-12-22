@@ -76,6 +76,8 @@ interface WailsAppBridge {
   SaveModelConfig(cfg: ModelConfig): Promise<ModelConfig>;
   TestModelConnection(cfg: ModelConfig): Promise<string>;
   TestModelVision(cfg: ModelConfig): Promise<VisionProbeResult>;
+  ListAvailableModels(baseURL: string, apiKeys: string, allowEmptyKey: boolean): Promise<string[]>;
+  TestStageVision(stage: string, cfg: ModelConfig): Promise<VisionProbeResult>;
   ListSubjectPresets(): Promise<SubjectPreset[]>;
   ValidateSubjectPackJSON(raw: string): Promise<SubjectPack>;
   SaveSubjectPreset(name: string, version: string, rule: string): Promise<SubjectPreset>;
@@ -211,6 +213,9 @@ export const backend = {
   saveModelConfig: (cfg: ModelConfig) => bridge().SaveModelConfig(cfg),
   testModelConnection: (cfg: ModelConfig) => bridge().TestModelConnection(cfg),
   testModelVision: (cfg: ModelConfig) => bridge().TestModelVision(cfg),
+  listAvailableModels: (baseURL: string, apiKeys: string, allowEmptyKey: boolean) =>
+    bridge().ListAvailableModels(baseURL, apiKeys, allowEmptyKey),
+  testStageVision: (stage: string, cfg: ModelConfig) => bridge().TestStageVision(stage, cfg),
   listSubjectPresets: () => bridge().ListSubjectPresets(),
   validateSubjectPackJSON: (raw: string) => bridge().ValidateSubjectPackJSON(raw),
   saveSubjectPreset: (name: string, version: string, rule: string) =>

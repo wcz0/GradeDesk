@@ -26,12 +26,14 @@ var (
 
 // modelSecrets 仅保存需要系统级加密保护的敏感字段。
 type modelSecrets struct {
-	APIKeys       string `json:"api_keys,omitempty"`
-	ReviewAPIKeys string `json:"review_api_keys,omitempty"`
+	APIKeys        string `json:"api_keys,omitempty"`
+	AnalyzeAPIKeys string `json:"analyze_api_keys,omitempty"`
+	ReviewAPIKeys  string `json:"review_api_keys,omitempty"`
+	JudgeAPIKeys   string `json:"judge_api_keys,omitempty"`
 }
 
 func (m modelSecrets) isEmpty() bool {
-	return m.APIKeys == "" && m.ReviewAPIKeys == ""
+	return m.APIKeys == "" && m.AnalyzeAPIKeys == "" && m.ReviewAPIKeys == "" && m.JudgeAPIKeys == ""
 }
 
 func encodeModelSecrets(sec modelSecrets) ([]byte, error) {
