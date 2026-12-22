@@ -364,6 +364,67 @@ export interface ReviewQuestion {
   can_undo: boolean;
   can_restore: boolean;
   teacher_verdict?: string;
+  revision?: number;
+  graded_revision?: number;
+  needs_regrade?: boolean;
+}
+
+export interface ReviewHistoryChange {
+  paper_id?: string;
+  paper_label?: string;
+  question_id: string;
+  ordinal?: number;
+  from_verdict?: Verdict | string;
+  to_verdict?: Verdict | string;
+  from_needs_review?: boolean;
+  to_needs_review?: boolean;
+}
+
+export interface ReviewHistoryEntry {
+  id: string;
+  time: string;
+  action: 'answer_rubric' | 'regrade' | string;
+  scope?: 'question' | 'paper' | 'batch' | string;
+  paper_id?: string;
+  paper_label?: string;
+  question_id?: string;
+  ordinal?: number;
+  summary: string;
+  before_answer?: string;
+  after_answer?: string;
+  before_rubric?: string;
+  after_rubric?: string;
+  regraded_count?: number;
+  changed_count?: number;
+  preserved_teacher_count?: number;
+  changes?: ReviewHistoryChange[];
+}
+
+export interface SpotCheckItem {
+  paper_id: string;
+  paper_label: string;
+  student_name?: string;
+  question_id: string;
+  ordinal: number;
+  page: number;
+  type?: string;
+  prompt?: string;
+  answer?: string;
+  transcription?: string;
+  verdict: Verdict | string;
+  pending: boolean;
+  reason: string;
+}
+
+export interface RegradeResult {
+  state: ReviewState;
+  scope: string;
+  regraded_count: number;
+  changed_count: number;
+  preserved_teacher_count: number;
+  llm_regraded_count: number;
+  skipped_subjective_count: number;
+  message: string;
 }
 
 export interface ReviewPaper {
@@ -390,6 +451,7 @@ export interface ReviewState {
   source: 'papers' | 'workspace' | string;
   updated_at: string;
   papers: ReviewPaper[];
+  history?: ReviewHistoryEntry[];
 }
 
 export interface ProjectHomeState {

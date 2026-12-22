@@ -39,6 +39,10 @@ type ReviewQuestion struct {
 	CanUndo        bool                      `json:"can_undo"`
 	CanRestore     bool                      `json:"can_restore"`
 	TeacherVerdict string                    `json:"teacher_verdict,omitempty"`
+	Revision       int                       `json:"revision,omitempty"`
+	GradedRevision int                       `json:"graded_revision,omitempty"`
+	// NeedsRegrade 表示标准答案/评分要点已更新且该题尚无教师改判，等待局部重批。
+	NeedsRegrade bool `json:"needs_regrade"`
 }
 
 // ReviewPaper 描述核对视图中一份学生卷及其逐题核对信息。
@@ -67,6 +71,8 @@ type ReviewState struct {
 	Source      string           `json:"source"` // papers | workspace
 	UpdatedAt   string           `json:"updated_at"`
 	Papers      []ReviewPaper    `json:"papers"`
+	// History 为标准答案/评分要点修改与局部重批的改动记录（最新在前）。
+	History []grading.ReviewHistoryEntry `json:"history"`
 }
 
 // buildReviewQuestions 将题目定义与某份学生卷的批改结果合并为核对视图逐题信息；
@@ -79,14 +85,15 @@ func buildReviewQuestions(questions []domain.Question, results []grading.Questio
 	out := make([]ReviewQuestion, 0, len(questions))
 	for i, q := range questions {
 		item := ReviewQuestion{
-			ID:      q.ID,
-			Ordinal: q.Ordinal,
-			Page:    q.Page,
-			Type:    q.Type,
-			Prompt:  q.Prompt,
-			Answer:  q.Answer,
-			Rubric:  q.Rubric,
-			MarkBox: markBoxForQuestion(q, i),
+			ID:       q.ID,
+			Ordinal:  q.Ordinal,
+			Page:     q.Page,
+			Type:     q.Type,
+			Prompt:   q.Prompt,
+			Answer:   q.Answer,
+			Rubric:   q.Rubric,
+			MarkBox:  markBoxForQuestion(q, i),
+			Revision: q.Revision,
 		}
 		if item.Ordinal <= 0 {
 			item.Ordinal = i + 1
@@ -104,6 +111,8 @@ func buildReviewQuestions(questions []domain.Question, results []grading.Questio
 			item.Primary = r.Primary
 			item.DualReview = r.DualReview
 			item.Overridden = r.TeacherActive
+			item.GradedRevision = r.GradedRevision
+			item.NeedsRegrade = !grading.HasTeacherDecision(r) && r.GradedRevision != q.Revision
 			item.CanUndo = r.TeacherActive && r.Original != nil && grading.ValidVerdict(r.Original.Verdict)
 			item.CanRestore = !r.TeacherActive && r.Original != nil && grading.ValidVerdict(r.TeacherVerdict)
 			if grading.ValidVerdict(r.TeacherVerdict) {
@@ -152,6 +161,7 @@ func buildReviewState(ws store.WorkspaceState) ReviewState {
 		OffsetYMM:   ws.MarkOffsetYMM,
 		UpdatedAt:   ws.UpdatedAt,
 		Papers:      make([]ReviewPaper, 0, len(ws.Papers)),
+		History:     append([]grading.ReviewHistoryEntry{}, ws.ReviewHistory...),
 	}
 	if len(ws.Papers) > 0 {
 		st.Source = "papers"

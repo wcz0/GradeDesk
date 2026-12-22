@@ -4,6 +4,7 @@
 
 ## 0.1.0（未发布）
 
+- 第 4 步原卷核对支持随机抽查已自动判分题目（优先划改与 T/F 易混题，可一键跳转原卷与换一批）；支持原地修改标准答案或评分要点后对当前卷或整批作业局部重批（客观题本地零调用重算、主观题仅重批变更题、跳过教师人工改判题），并保留持久化改动与重批历史（`SpotCheckAutoGraded` / `UpdateQuestionAnswerRubric` / `RegradeAfterAnswerChange`）。
 - 模型 API Key 升级为系统级加密存储（Windows DPAPI / macOS Keychain / Linux Secret Service），`model-config.json` 不再保存明文密钥；macOS 与 Linux 复用 zlib 压缩、分片存储、写后回读校验、超时探测与残留分片追踪清理，旧版明文配置会在读取时自动静默迁移。
 - 班级与花名册支持批量粘贴姓名、去重并显示重复数量，并可用纯 Go excelize 直接导入 Excel/CSV 名单：自动合并多个姓名列并显示去重人数、修复并排名单中姓名右侧学号漏读与错配、保留无学号学生，导入前可预览姓名列与学号归属冲突并二次确认。
 - 第 3 步整班批改支持向已批改批次追加补交学生卷：保留原有学生批改结果与打印记录，仅对补交卷执行模板页数与空白识别、卷头配对与并发批改（`AppendLatePapers` / `AutoPairLatePaperHeaders` / `StartLateBatchGrading`）。

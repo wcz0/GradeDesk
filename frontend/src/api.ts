@@ -15,9 +15,11 @@ import type {
   ProjectHomeState,
   ProviderSpec,
   Question,
+  RegradeResult,
   ReviewState,
   RosterImportResult,
   RosterPreviewResponse,
+  SpotCheckItem,
   Student,
   SubjectPack,
   SubjectPreset,
@@ -111,6 +113,9 @@ interface WailsAppBridge {
   RestorePaperVerdict(paperID: string, questionID: string): Promise<ReviewState>;
   SaveMarkOffset(xMM: number, yMM: number): Promise<ReviewState>;
   ExportReviewOverlayPDF(paperID: string, filename: string): Promise<string>;
+  SpotCheckAutoGraded(paperID: string, count: number): Promise<SpotCheckItem[]>;
+  UpdateQuestionAnswerRubric(questionID: string, answer: string, rubric: string): Promise<ReviewState>;
+  RegradeAfterAnswerChange(scope: string, paperID: string): Promise<RegradeResult>;
 }
 
 interface WailsRuntimeBridge {
@@ -247,4 +252,9 @@ export const backend = {
   saveMarkOffset: (xMM: number, yMM: number) => bridge().SaveMarkOffset(xMM, yMM),
   exportReviewOverlayPDF: (paperID: string, filename: string) =>
     bridge().ExportReviewOverlayPDF(paperID, filename),
+  spotCheckAutoGraded: (paperID: string, count: number) => bridge().SpotCheckAutoGraded(paperID, count),
+  updateQuestionAnswerRubric: (questionID: string, answer: string, rubric: string) =>
+    bridge().UpdateQuestionAnswerRubric(questionID, answer, rubric),
+  regradeAfterAnswerChange: (scope: string, paperID: string) =>
+    bridge().RegradeAfterAnswerChange(scope, paperID),
 };

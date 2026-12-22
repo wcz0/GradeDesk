@@ -21,13 +21,15 @@ type NormBox [4]float64
 
 // Question 描述试卷中的单道题目及其标准答案、评分要点与定位框。
 type Question struct {
-	ID           string          `json:"id"`
-	Ordinal      int             `json:"ordinal"`
-	Page         int             `json:"page"`
-	Type         string          `json:"type,omitempty"`
-	Prompt       string          `json:"prompt,omitempty"`
-	Answer       string          `json:"answer,omitempty"`
-	Rubric       string          `json:"rubric,omitempty"`
+	ID      string `json:"id"`
+	Ordinal int    `json:"ordinal"`
+	Page    int    `json:"page"`
+	Type    string `json:"type,omitempty"`
+	Prompt  string `json:"prompt,omitempty"`
+	Answer  string `json:"answer,omitempty"`
+	Rubric  string `json:"rubric,omitempty"`
+	// Revision 在标准答案或评分要点修改后递增，供第 4 步局部重批识别陈旧结果。
+	Revision     int             `json:"revision,omitempty"`
 	LayoutSource string          `json:"layout_source,omitempty"`
 	BBox         *NormBox        `json:"bbox,omitempty"`
 	MarkBox      *NormBox        `json:"mark_box,omitempty"`

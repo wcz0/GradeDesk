@@ -107,13 +107,14 @@ func GradeQuestions(
 					}
 				}
 				results[idx] = QuestionResult{
-					QuestionID:    q.ID,
-					Verdict:       verdict,
-					Transcription: r.Transcription,
-					NeedsReview:   needsRev,
-					ReviewReason:  reason,
-					CropEdgeRisk:  edgeRisk,
-					Primary:       r,
+					QuestionID:     q.ID,
+					Verdict:        verdict,
+					GradedRevision: q.Revision,
+					Transcription:  r.Transcription,
+					NeedsReview:    needsRev,
+					ReviewReason:   reason,
+					CropEdgeRisk:   edgeRisk,
+					Primary:        r,
 				}
 				if opts.EnableDual && needsRev {
 					needDual = append(needDual, idx)

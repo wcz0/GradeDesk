@@ -65,11 +65,13 @@ type WorkspaceState struct {
 	MarkOffsetYMM float64                  `json:"mark_offset_y_mm"`
 	Questions     []domain.Question        `json:"questions"`
 	Results       []grading.QuestionResult `json:"results"`
-	Sheets        []SheetState             `json:"sheets"`
-	Papers        []grading.PaperState     `json:"papers"`
-	GradingMode   string                   `json:"grading_mode,omitempty"`
-	LastRunMode   string                   `json:"last_run_mode"` // "" | "live" | "demo"
-	UpdatedAt     string                   `json:"updated_at"`
+	// ReviewHistory 保存第 4 步标准答案/评分要点修改与局部重批历史（倒序，最多 100 条）。
+	ReviewHistory []grading.ReviewHistoryEntry `json:"review_history,omitempty"`
+	Sheets        []SheetState                 `json:"sheets"`
+	Papers        []grading.PaperState         `json:"papers"`
+	GradingMode   string                       `json:"grading_mode,omitempty"`
+	LastRunMode   string                       `json:"last_run_mode"` // "" | "live" | "demo"
+	UpdatedAt     string                       `json:"updated_at"`
 }
 
 // MaxMarkOffsetMM 为整批套印批注单轴偏移的上限（毫米）。
@@ -337,6 +339,9 @@ func normalizeWorkspace(ws WorkspaceState) WorkspaceState {
 	}
 	if ws.Results == nil {
 		ws.Results = []grading.QuestionResult{}
+	}
+	if ws.ReviewHistory == nil {
+		ws.ReviewHistory = []grading.ReviewHistoryEntry{}
 	}
 	if ws.Sheets == nil {
 		ws.Sheets = []SheetState{}

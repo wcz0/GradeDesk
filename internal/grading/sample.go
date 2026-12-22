@@ -57,13 +57,14 @@ func RunDemoSimulation(questions []domain.Question) ([]QuestionResult, BatchSumm
 			reason = "题框边缘检测到疑似越界墨迹（演示）"
 		}
 		results[i] = QuestionResult{
-			QuestionID:    q.ID,
-			Verdict:       verdict,
-			Transcription: r.Transcription,
-			NeedsReview:   needsRev,
-			ReviewReason:  reason,
-			CropEdgeRisk:  edgeRisk,
-			Primary:       r,
+			QuestionID:     q.ID,
+			Verdict:        verdict,
+			GradedRevision: q.Revision,
+			Transcription:  r.Transcription,
+			NeedsReview:    needsRev,
+			ReviewReason:   reason,
+			CropEdgeRisk:   edgeRisk,
+			Primary:        r,
 		}
 	}
 	return results, SummarizeResults(results)
@@ -93,10 +94,14 @@ func SummarizeResults(results []QuestionResult) BatchSummary {
 // BuildGroupPrompt 构造题组批量识别 JSON 提示词。
 func BuildGroupPrompt(group []domain.Question) string {
 	var b strings.Builder
-	b.WriteString("请识别图片中对应题号的学生手写答案，并严格只返回 JSON 对象：")
-	b.WriteString(`{"items":[{"id":"题ID","transcription":"识别文本","uncertain":false,"is_blank":false,"revision_state":""}]}` + "\n题目列表：\n")
+	b.WriteString("请识别图片中对应题号的学生手写答案，依据标准答案与评分要点判分，并严格只返回 JSON 对象：")
+	b.WriteString(`{"items":[{"id":"题ID","transcription":"识别文本","uncertain":false,"is_blank":false,"revision_state":"","verdict":"correct|partial|incorrect|blank|needs_review","reason":"简要判分依据"}]}` + "\n题目列表：\n")
 	for _, q := range group {
-		fmt.Fprintf(&b, "- id=%s, 题号=%d, 题型=%s, 题干=%s, 参考答案=%s\n", q.ID, q.Ordinal, q.Type, q.Prompt, q.Answer)
+		fmt.Fprintf(&b, "- id=%s, 题号=%d, 题型=%s, 题干=%s", q.ID, q.Ordinal, q.Type, q.Prompt)
+		if rubric := strings.TrimSpace(q.Rubric); rubric != "" {
+			fmt.Fprintf(&b, ", 评分要点=%s", rubric)
+		}
+		fmt.Fprintf(&b, ", 参考答案=%s\n", q.Answer)
 	}
 	return b.String()
 }
