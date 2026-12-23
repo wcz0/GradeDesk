@@ -12,7 +12,6 @@
 | --- | --- | --- |
 | **Windows（64 位）** | [GradeDesk-go-0.2.0-Windows-x64.exe](https://github.com/wcz0/GradeDesk/releases/download/v0.2.0/GradeDesk-go-0.2.0-Windows-x64.exe) | 单文件绿色版，双击即用（首次若弹 SmartScreen，点「更多信息 → 仍要运行」） |
 | **macOS（Apple 芯片 M1–M4）** | [GradeDesk-go-0.2.0-macOS-arm64.zip](https://github.com/wcz0/GradeDesk/releases/download/v0.2.0/GradeDesk-go-0.2.0-macOS-arm64.zip) | 解压后拖入「应用程序」打开（未公证需右键打开或在系统设置放行） |
-| **macOS（Intel）** | [GradeDesk-go-0.2.0-macOS-amd64.zip](https://github.com/wcz0/GradeDesk/releases/download/v0.2.0/GradeDesk-go-0.2.0-macOS-amd64.zip) | 同上 |
 | **Linux（x86_64）** | [GradeDesk-go-0.2.0-Linux-amd64](https://github.com/wcz0/GradeDesk/releases/download/v0.2.0/GradeDesk-go-0.2.0-Linux-amd64) | 赋予执行权限后运行：`chmod +x GradeDesk-go-* && ./GradeDesk-go-*` |
 
 > [查看全部历史版本](https://github.com/wcz0/GradeDesk/releases) · [校验说明 `SHA256SUMS.txt`](https://github.com/wcz0/GradeDesk/releases/latest/download/SHA256SUMS.txt)
