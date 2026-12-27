@@ -1,11 +1,10 @@
 ---
 name: gradedesk-auto-dev
 description: >-
-  Use for scheduled or manual auto-development runs on the GradeDesk GDESK Plane
-  board (Plane Community 1.5.2): acquire a PowerShell-safe gate slot, verify a
-  clean workspace, enforce In Progress limits, pick and atomically claim one
-  Todo card via plane.mjs, implement with gradedesk-development, verify, commit
-  in Chinese, and move the card to 待验证.
+  Use for scheduled or manual auto-development runs on the GradeDesk GDESK It's a Plan
+  board (via itsaplan MCP): acquire a PowerShell-safe gate slot, verify a clean workspace,
+  enforce 开发中 limits, pick and atomically claim one 待开发 card, implement with
+  gradedesk-development, verify, commit in Chinese, and move the card to 待验收.
 ---
 
 # GradeDesk-go 自动开发流程
@@ -14,7 +13,7 @@ description: >-
 
 ## 第 -1 步：避开 DeepSeek 高峰期（北京时间）
 
-工作日（周一至周五，不含法定节假日）`09:00–12:00` 与 `14:00–18:00`（UTC `01:00–04:00` / `06:00–10:00`）为 2× 高峰时段。若误在该时段触发，立即输出 `SKIP_PEAK` 并退出，不要读源码、不要拉 Plane、不要抢闸门：
+工作日（周一至周五，不含法定节假日）`09:00–12:00` 与 `14:00–18:00`（UTC `01:00–04:00` / `06:00–10:00`）为 2× 高峰时段。若误在该时段触发，立即输出 `SKIP_PEAK` 并退出，不要读源码、不要调 `itsaplan` MCP、不要抢闸门：
 
 ```powershell
 $now = [System.TimeZoneInfo]::ConvertTimeBySystemTimeZoneId((Get-Date), 'China Standard Time')
@@ -26,7 +25,7 @@ if (($now.DayOfWeek -notin 'Saturday','Sunday') -and (($h -ge 9 -and $h -lt 12) 
 
 ## 并发模式与闸门（关键）
 
-- **`MAX_CONCURRENT = 3`**（同时最多 3 路开发线程、最多 3 张卡处于 `In Progress`，每轮每路只认领 1 张卡）。
+- **`MAX_CONCURRENT = 3`**（同时最多 3 路开发线程、最多 3 张卡处于 `开发中`，每轮每路只认领 1 张卡）。
 - 多路并发时，每路必须使用独立 **`git worktree`**（例如 `D:/wcz0/projects/gradedesk-wt-<token>` 独立分支）完成开发与验证，再串行合并回主工作区 `main` 并执行发布构建，避免互相触发 `git status` 不干净、`CHANGELOG.md` 冲突以及 `wails build -clean` 互相删除 `build/bin/GradeDesk-go.exe`。
 - **Windows PowerShell 5.1 禁忌**：`rm` 是 `Remove-Item` 别名，**没有 `-r` 参数**。清理/归还名额统一使用 `.NET` `[System.IO.Directory]::Delete($p, $true)`。
 
@@ -63,46 +62,44 @@ $p = 'D:/wcz0/projects/gradedesk/.git/gradedesk-auto-dev-gate/<token>'
 if (Test-Path -LiteralPath $p) { [System.IO.Directory]::Delete($p, $true) }
 ```
 
-## Plane 看板（硬约束）
+## It's a Plan 看板（`itsaplan` MCP）
 
-- 实例：`PLANE_COMMUNITY 1.5.2`（自托管）。**禁止调用 plane MCP**：该版本下 MCP `workitem list` 不接受 `state` 参数，PQL/结构化过滤必然返回 400。
-- **唯一入口**：`node D:/wcz0/projects/enchat-repos/scripts/plane/plane.mjs`（全量拉取并在客户端过滤）。
-- 项目：`GDESK`，完整 UUID `881684b8-152e-4c99-bc1e-e5a2b888ac29`（必须传完整 UUID）。
-- 状态与 UUID（中文引号在部分终端若异常，可直接传 UUID）：
-  - `Backlog`: `8e26b1ac-7e1b-4e52-8d02-8c6667ae43a7`
-  - `Todo`: `b1137339-d30e-4d77-b357-2e044f7a93eb`
-  - `In Progress`: `d2e5c85d-55a8-495b-8848-003bb960ff51`
-  - `待验证`: `36fdf85f-8144-463a-bbd9-ca76ea9f8414`
-  - `Done`: `690e16e3-cecd-4320-8aee-99d4ca208ca1`
-  - `Cancelled`: `ad4f920b-6798-4bb8-a18a-39f0dc465ffc`
+- **唯一入口**：直接调用 **`itsaplan` MCP**（不再使用 Plane 与 `scripts/plane/plane.mjs`）。
+- ⚠️ **重要参数约定**：`list_issues` / `get_project` / `create_issue` 传 `projectKey: "GDESK"`；`get_issue` / `update_issue` / `add_comment` / `list_issue_activity` 必须传数字 **`issueId`**（即 `list_issues` 返回的 `id` 字段），不是 `"GDESK-12"` 字符串。
+- **目标项目**：`GDESK`（`id=5`，`GradeDesk Go Wails 重构`）
+- **6 列状态 ID**：
+  - `待开发`（`backlog`）：`columnId = 21`
+  - `开发中`（`started`）：`columnId = 23`
+  - `待验收`（`started`）：`columnId = 22`
+  - `已阻塞`（技术熔断 / 需人工拍板，**严禁认领**）：`columnId = 29`
+  - `已完成`（`completed`）：`columnId = 24`
+  - `已取消`（`canceled`）：`columnId = 25`
+- **Label ID**：`bug` = `6`
 
-常用命令：
-
-```powershell
-$P = '881684b8-152e-4c99-bc1e-e5a2b888ac29'
-$CLI = 'D:/wcz0/projects/enchat-repos/scripts/plane/plane.mjs'
-node $CLI list --project=$P --state="In Progress" --all
-node $CLI list --project=$P --state=Todo --all
-node $CLI state <seq> "In Progress" --project=$P
-node $CLI comment <seq> "[CLAIM] token=slot-N 开始处理：卡片标题/计划摘要" --project=$P
-node $CLI comments <seq> --project=$P
-```
+常用调用：
+- `list_issues(projectKey:"GDESK", columnId:23, limit:500, view:"compact")`（查 `开发中`）
+- `list_issues(projectKey:"GDESK", columnId:21, sort:"priority", dir:"asc", limit:500, view:"compact")`（查 `待开发`）
+- `update_issue(issueId:<num>, columnId:<id>)`（改状态列）
+- `add_comment(issueId:<num>, body:"[CLAIM] token=slot-N 开始处理：...")`
+- `list_issue_activity(issueId:<num>, filter:"comments", order:"asc", limit:100)`（查评论与复核认领）
 
 只操作卡片本身，不删除或重建卡片。
 
 ## 单轮流程
 
 1. **检查闸门与工作区**：拿到 `GATE_OK` 后运行 `git status --short --branch`（必须干净）。工作区不干净时不要覆盖/清理用户改动，直接归还名额并结束。
-2. **检查 `In Progress` 数量**：拉取 `--state="In Progress" --all`；若已有数量 `>= 3`（`MAX_CONCURRENT`），本轮直接归还名额并回复 `AT_LIMIT` 结束。不要重做已有 `In Progress` 卡片（除非其评论明确要求继续/接管）。
-3. **选卡与原子认领**：拉取 `--state=Todo --all`，按 `urgent > high > medium > low`、同优先级编号小优先选 1 张；无 Todo 卡则回复 `NO_TASK` 结束。
-   - 执行 `state <seq> "In Progress"` 并写评论 `[CLAIM] token=<token> 开始处理：...`；
-   - **立即复核** `comments <seq>`：若存在更早的其他 `token` 认领，立即放弃并换下一张卡。
+2. **检查 `开发中` 数量**：调用 `list_issues(projectKey:"GDESK", columnId:23, limit:500, view:"compact")`；若已有数量 `>= 3`（`MAX_CONCURRENT`），本轮直接归还名额并回复 `AT_LIMIT` 结束。不要重做已有 `开发中` 卡片（除非其评论明确要求继续/接管）。
+3. **选卡与原子认领**：调用 `list_issues(projectKey:"GDESK", columnId:21, sort:"priority", dir:"asc", limit:500, view:"compact")`（严禁认领 `已阻塞` `29`），按 `urgent > high > medium > low`、同优先级编号小优先选 1 张；无 `待开发` 卡则回复 `NO_TASK` 结束。
+   - 若历史评论含 `[QA_REJECT]`，必须先逐条核对打回意见中的 `文件:行号` 与复现证据，严禁忽略打回结论；
+   - 调用 `update_issue(issueId:<num>, columnId:23)` 移至 `开发中` 并写评论 `[CLAIM] token=<token> 开始处理：...`；
+   - **立即复核** `list_issue_activity(issueId:<num>, filter:"comments", order:"asc", limit:100)`：若存在更早的其他 `token` 认领，立即放弃并换下一张卡。
 4. **实现**：按卡片验收标准与 `gradedesk-development` 做最小完整改动；用户可见变化写入 `CHANGELOG.md` 顶部 `0.1.0（未发布）`（仅一条简述）。
 5. **验证**：Go 改动跑 `gofmt`、`go vet ./...`、`go test -count=1 ./...`；前端改动跑 `pnpm build`；提交前跑 `wails build -clean`。
    - 若 `wails build -clean` 因用户正在运行 `GradeDesk-go.exe` 报 `Access is denied`，**不要杀用户进程**；改用 `wails build` 验证编译通过，并在提交说明/评论中如实注明未执行 `-clean`。
+   - **提交前对抗式 `git diff` 6 项自查**（必读直接上下游调用链）：验收标准对齐 / 超时并发与资源释放 / 错误不吞没与死分支 / 安全与脱敏（无学生信息与密钥入仓） / 单测真测失败与边界（反假测试） / 变更洁净。
 6. **提交**：只暂存本卡相关文件，中文 commit message，不提交密钥/学生信息/日志/数据库/快照/半成品。
-7. **交付**：评论改动摘要、验证命令与结果、平台验证范围（未真机验证的界面/平台如实写明），把卡片改为 `待验证`（**不要改为 Done**）。
-8. **阻塞**：失败或无法完成时，评论原因与已尝试步骤，保留 `In Progress`，不提交半成品。
+7. **交付**：调用 `add_comment` 写入改动摘要、commit SHA、验证命令与结果、`QA_FOCUS`（1~3 个高风险验收靶点）及平台验证范围（未真机验证的界面/平台如实写明），再 `update_issue(issueId:<num>, columnId:22)` 把卡片移至 `待验收`（**不要改为 `已完成`**）。
+8. **阻塞 / 需拍板**：失败或无法完成时，评论 `[BLOCKED]` 原因与已尝试步骤并移至 `已阻塞`（`columnId=29`）；需求歧义则标 `[NEED_DECISION]` 移至 `已阻塞`，不提交半成品。
 
 ## 提醒
 
